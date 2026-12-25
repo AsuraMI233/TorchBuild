@@ -1,0 +1,9 @@
+.test/
+*.exe
+*.pdb
+*.bak
+*.user
+.vs/
+bin/
+obj/
+builds.json

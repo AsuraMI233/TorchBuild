@@ -42,12 +42,13 @@ partial class Planner : Window {
     }
     FrameworkElement Skills(bool full){
         var p=Stack(Split(T("Навыки",18,Ink,true),full?null:Flat("Все  ↗",()=>{tab=2;ShowMain();})));
-        for(int j=0;j<8;j++){
-            int i=j;var skill=b.skills[i];
+        var slots=full?new[]{5,6,7,8,0,1,2,3,4}:Enumerable.Range(0,9);
+        foreach(int i in slots){
+            var skill=b.skills[i];
             if(i==0||i==1||i==5)p.Children.Add(Sub(i==0?"Основной навык":i==1?"Активные навыки":"Пассивные навыки"));
             if(i==5&&!full){
-                var row=new UniformGrid{Columns=3};
-                for(int n=5;n<8;n++){
+                var row=new UniformGrid{Columns=4};
+                for(int n=5;n<9;n++){
                     int slot=n;var passive=b.skills[slot];
                     var small=B(passive==null?(object)T("+",20,Soft):Pic(Ability(passive.name,true),42),()=>EditSkill(slot));
                     small.Height=58;small.Padding=new Thickness(3);
@@ -58,7 +59,7 @@ partial class Planner : Window {
             }
             UIElement img=skill==null?(UIElement)T("+",20,Soft):Pic(Ability(skill.name,i>=5),42);
             var info=skill==null?T(i==0?"Выбрать навык":"Добавить навык",14,i==0?Gold:Soft):
-                (FrameworkElement)Stack(T(skill.name,14,i==0?Gold:Ink,true),T(full?string.Join("  ·  ",skill.links):"Поддержка  "+skill.links.Length+" / 5",12,Soft));
+                (FrameworkElement)Stack(T(skill.name,14,i==0?Gold:Ink,true),T(full?string.Join("  ·  ",skill.links.Where(l=>l!=null).Select(l=>db.mechanics.Find(l.id).name+" "+(l.level.HasValue?l.level.ToString():"?"))):"Поддержка  "+skill.links.Count(l=>l!=null)+" / 5",12,Soft));
             var btn=Tile(Col(new double[]{0,1,0},img,Gap(info,0,4,0,11),skill==null?null:T("Ур. "+skill.level,12,Soft)),()=>EditSkill(i),i==0);
             btn.MinHeight=59;
             p.Children.Add(Gap(btn,0,0,6));
@@ -74,7 +75,7 @@ partial class Planner : Window {
         var side=new ContentControl{HorizontalContentAlignment=HorizontalAlignment.Stretch};
         var support=new[]{ "Без поддержки" }.Concat(db.support.Select(a=>a.name).OrderBy(n=>n)).ToArray();
         TextBox factor=null;
-        Action paint=()=>{
+        Action paint=null;paint=()=>{
             if(draft==null){side.Content=T("Выберите навык слева.",15,Soft);return;}
             var def=source.First(s=>s.name==draft.name);
             var p=Stack(Col(new double[]{0,1},Pic(Ability(def.name,pos>=5),61),Gap(Stack(T(def.name,18,Gold,true),T(def.tags,13,Soft)),0,0,0,13)));
@@ -86,15 +87,28 @@ partial class Planner : Window {
             lv.SelectionChanged+=(s,e)=>{draft.level=lv.SelectedIndex+1;if(whirl)factor.Text=Rules.Whirl[lv.SelectedIndex].ToString();};
             p.Children.Add(Gap(Col(new double[]{1,1.5},Gap(Field("Уровень",lv),0,12),pos==0?Field("Коэффициент урона, %",factor):null),15));
             p.Children.Add(Sub("Поддержка"));
-            var links=draft.links.Concat(Enumerable.Repeat("",5)).Take(5).ToArray();
             for(int j=0;j<5;j++){
                 int k=j;
-                var c=Combo(support,Math.Max(0,Array.IndexOf(support,links[k])));
+                var current=draft.links[k];
+                var allowed=db.support.Where(a=>db.mechanics.CanSupport(draft,db.mechanics.Find(a.name).id,k,b,pos))
+                    .Select(a=>a.name).OrderBy(n=>n).ToList();
+                if(current!=null&&!allowed.Contains(db.mechanics.Find(current.id).name))allowed.Insert(0,db.mechanics.Find(current.id).name);
+                var names=new[]{"Без поддержки"}.Concat(allowed).ToArray();
+                var c=Combo(names,current==null?0:Array.IndexOf(names,db.mechanics.Find(current.id).name));
                 c.ItemTemplate=SupportTemplate();
-                c.SelectionChanged+=(s,e)=>{links[k]=c.SelectedIndex<=0?"":(string)c.SelectedItem;draft.links=links.Where(n=>n!="").ToArray();};
-                p.Children.Add(Gap(c,0,0,7));
+                var lvSupport=Combo(new[]{"Ур. ?"}.Concat(Enumerable.Range(1,20).Select(v=>"Ур. "+v)),current==null||!current.level.HasValue?0:current.level.Value);
+                lvSupport.IsEnabled=current!=null;
+                c.SelectionChanged+=(sender,e)=>{
+                    double parsed;
+                    if(double.TryParse(factor.Text.Replace(',','.'),NumberStyles.Float,CultureInfo.InvariantCulture,out parsed)&&Rules.Real(parsed)&&parsed>=0)
+                        draft.factor=parsed;
+                    draft.links[k]=c.SelectedIndex<=0?null:new SupportLink{id=db.mechanics.Find((string)c.SelectedItem).id,level=1};paint();
+                };
+                lvSupport.SelectionChanged+=(sender,e)=>{if(draft.links[k]!=null)draft.links[k].level=lvSupport.SelectedIndex==0?(int?)null:lvSupport.SelectedIndex;};
+                p.Children.Add(Gap(Col(new double[]{1,-100},Gap(c,0,8),lvSupport),0,0,7));
+                if(current!=null&&!db.mechanics.CanSupport(draft,current.id,k,b,pos))p.Children.Add(T("Сохранённая связь несовместима или не проверена.",12,Red));
             }
-            p.Children.Add(Gap(T("Проверьте совместимость в игре. Бонусы навыка и поддержек вводятся вручную.",13,Soft)));
+            p.Children.Add(Gap(T("Показаны проверенные совместимые поддержки. Уровень каждой задаётся отдельно. Неизвестный уровень исключает точный расчёт резерва.",13,Soft)));
             p.Children.Add(Gap(B("Настроить бонусы",()=>EditNumbers(draft.mods,false,w,()=>{}))));
             side.Content=p;
         };
@@ -118,7 +132,7 @@ partial class Planner : Window {
             double v;
             if(draft==null){Tell("Выберите навык.",w);return;}
             if(!double.TryParse(factor.Text.Replace(',','.'),NumberStyles.Float,CultureInfo.InvariantCulture,out v)||v<0||!Rules.Real(v)){Tell("Проверьте коэффициент урона.",w);return;}
-            if(draft.links.Distinct().Count()!=draft.links.Length){Tell("Повторяющиеся поддержки нужно убрать.",w);return;}
+            if(draft.links.Where(l=>l!=null).Select(l=>l.id).Distinct().Count()!=draft.links.Count(l=>l!=null)){Tell("Повторяющиеся поддержки нужно убрать.",w);return;}
             draft.factor=v;b.skills[pos]=draft;w.Close();Commit();
         },"Сохранить",old==null?null:B("Снять",()=>{b.skills[pos]=null;w.Close();Commit();}))),20,20,20,20);
         w.ShowDialog();

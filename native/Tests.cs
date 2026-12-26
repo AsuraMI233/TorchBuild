@@ -40,6 +40,7 @@ partial class Planner {
     public static int Test(Catalog d){
         Storage.Folder=Path.GetFullPath(".test/run-"+Guid.NewGuid().ToString("N"));
         Assert(d.unique.Length==339 && d.bases.Length==636,"catalog size");
+        CheckHeroData(d);
         int count=0;
         foreach(var item in d.items.Values){
             var bmp=Icons.Value.For(item);
@@ -68,7 +69,7 @@ partial class Planner {
         }
         Console.WriteLine("OK inventory: "+d.items.Count+" entries, "+count+" tiered mods");
         Console.WriteLine("OK icon coverage: "+Icons.Value.Map.Count+" references, "+Icons.Value.Map.Values.Distinct().Count()+" images");
-        var x=new Build{hero=0};
+        var x=new Build{baseMode="legacyManual",hero=0};
         Gear skull=Gear.From(d.items["Rock_Lizards_Skull"]);
         x.gear[0]=skull;
         Assert(Rules.Totals(x,d)["armor"]==285&&Rules.Totals(x,d)["hp"]==80,"skull base");
@@ -100,7 +101,7 @@ partial class Planner {
         hero.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));plan.UpdateLayout();
         Press(plan,"Создать билд");
         Assert(plan.b.hero==4&&plan.b.gear.All(g=>g==null)&&plan.b.skills.All(s=>s==null)&&plan.b.trees.All(t=>t.id<0),"empty");
-        Shot(plan,"blank");
+        plan.b.baseMode="legacyManual";Shot(plan,"blank");
         Action<int> edit=pos=>{
             plan.EditGear(pos);plan.UpdateLayout();
             Assert(Application.Current.Windows.Count==1,"gear must stay inline");
@@ -198,10 +199,11 @@ partial class Planner {
             Console.WriteLine("OK import v1");
         }
         Console.WriteLine("OK native controls, hero, equipment, talents, skills, JSON, save and restore");
+        CheckHeroView(plan,d);
+        CheckMechanics(d,plan);
         plan.Close();
         return 0;
     }
 }
 }
 #endif
-

@@ -24,7 +24,7 @@ partial class Planner : Window {
         db=database;lib=Storage.Open(db);
         FontFamily=new FontFamily("Segoe UI");FontSize=14;Background=Paint(Bg);Foreground=Paint(Ink);
         UseLayoutRounding=true;
-        Title="TorchBuild 2.2   ·   Torchlight: Infinite";
+        Title="TorchBuild 2.4   ·   Torchlight: Infinite";
         WindowStartupLocation=WindowStartupLocation.CenterScreen;
         Width=Math.Min(1440,SystemParameters.WorkArea.Width-24);
         Height=Math.Min(935,SystemParameters.WorkArea.Height-24);
@@ -45,13 +45,13 @@ partial class Planner : Window {
     void Commit(){Save();ShowMain();}
     void SelectBuild(Build x){
         if(!lib.builds.Contains(x))lib.builds.Insert(0,x);
-        b=x;tab=branch=node=0;Commit();
+        b=x;tab=branch=node=heroSlot=0;Commit();
     }
     void Import(){
         var dialog=new OpenFileDialog{Title="Импорт билда TorchBuild",Filter="Билд TorchBuild|*.json"};
         if(dialog.ShowDialog(this)!=true)return;
         try{SelectBuild(Storage.Import(dialog.FileName,db));}
-        catch{Tell("Не удалось прочитать сборку. Выберите JSON, экспортированный из TorchBuild 1 или 2.");}
+        catch{Tell("Не удалось прочитать билд. Выберите JSON, экспортированный из TorchBuild 1, 2.2, 2.3 или 2.4.");}
     }
     void Export(){
         var filename=b.name;
@@ -66,7 +66,7 @@ partial class Planner : Window {
     FrameworkElement Header(){
         var mark=new System.Windows.Shapes.Path{Data=Geometry.Parse("M26,0 L21,16 36,8 32,19 40,16 33,34 19,45 25,31 15,35 24,21 10,30 12,38 2,29 7,9 11,19 Z"),
             Width=28,Height=33,Stretch=Stretch.Fill,Fill=new LinearGradientBrush(Color.FromRgb(255,209,90),Color.FromRgb(255,92,17),90)};
-        var logo=Row(mark,Gap(T("Torch",23,Ink,true),0,0,0,9),T("Build",23,Gold,true),Gap(T("2",14,Soft,true),0,0,0,5));
+        var logo=Row(mark,Gap(T("Torch",23,Ink,true),0,0,0,9),T("Build",23,Gold,true),Gap(T("2.4",14,Soft,true),0,0,0,5));
         var nav=Row(Flat("Конструктор",ShowMain),Flat("Мои билды  ·  "+lib.builds.Count,LibraryView),Flat("Сравнение",CompareView));
         var actions=Row(B("Импорт",Import),Gap(B("＋  Новый билд",()=>ChooseHero(false),true),0,0,0,10));
         return new Border{Background=Paint("#151922"),Padding=new Thickness(25,13,25,13),BorderBrush=Paint(Line),BorderThickness=new Thickness(0,0,0,1),
@@ -82,8 +82,19 @@ partial class Planner : Window {
         var level=Combo(Enumerable.Range(1,100).Select(n=>n.ToString()),x.level-1);
         var side=new ContentControl{HorizontalContentAlignment=HorizontalAlignment.Stretch};
         var tiles=new UniformGrid{Columns=4};
+        var warning=T("",13,Gold,true);
+        Action warn=()=>{
+            if(!edit)return;
+            var preview=Storage.Clone(b);
+            preview.ChangeHero(db,x.hero,x.trait,level.SelectedIndex+1);
+            int lost=b.progress.memories.Count(m=>m!=null)-preview.progress.memories.Count(m=>m!=null);
+            int nodes=b.progress.selected.Count-preview.progress.selected.Count;
+            warning.Text=lost+nodes==0?"":"После сохранения будут сняты воспоминания ("+lost+") и сброшены узлы ("+nodes+"). Для сохранения исходного варианта сначала создайте копию.";
+        };
+        level.SelectionChanged+=(s,e)=>warn();
         Action paint=null;
         paint=()=>{
+            warn();
             tiles.Children.Clear();
             for(int j=0;j<db.heroes.Length;j++){
                 int i=j;var h=db.heroes[i];
@@ -105,11 +116,11 @@ partial class Planner : Window {
             if(x.hero<0){Tell("Сначала выберите героя.");return;}
             x.name=string.IsNullOrWhiteSpace(input.Text)?x.Hero(db)[0]+" · "+x.Hero(db)[2+x.trait]:input.Text.Trim();
             x.level=level.SelectedIndex+1;
-            if(edit){b.name=x.name;b.hero=x.hero;b.trait=x.trait;b.level=x.level;Commit();}
+            if(edit){b.name=x.name;b.ChangeHero(db,x.hero,x.trait,x.level);heroSlot=0;Commit();}
             else SelectBuild(x);
         };
         var settings=Box(Stack(T("Параметры билда",19,Ink,true),Gap(Field("Название",input),19),Gap(T("Можно оставить пустым",12,Soft),4),
-            Gap(Field("Уровень",level),14),Gap(side,24),Gap(B(edit?"Сохранить":"Создать билд",apply,true),26),
+            Gap(Field("Уровень",level),14),Gap(side,24),Gap(warning),Gap(B(edit?"Сохранить":"Создать билд",apply,true),14),
             b==null?null:Gap(Flat("Отмена",ShowMain),6)),20);
         paint();settings.VerticalAlignment=VerticalAlignment.Top;
         Page(Stack(T(edit?"Изменить героя":"Новый билд",28,Ink,true),Gap(T(edit?"Снаряжение и выбранные навыки сохранятся.":"Выберите героя и начните с пустой сборки.",15,Soft),4),
@@ -120,11 +131,17 @@ partial class Planner : Window {
         var titleText=T(b.name,24,Ink,true);titleText.TextWrapping=TextWrapping.NoWrap;titleText.TextTrimming=TextTrimming.CharacterEllipsis;titleText.ToolTip=b.name;
         var title=Split(Col(new double[]{1,0},titleText,Gap(Flat("Изменить",()=>ChooseHero(true)),0,15,0,0)),
             Row(T(ok?"✓  Сохранено":"Ошибка записи",12,ok?Green:Red),Gap(B("Копия",Copy),0,10,0,14),B("Экспорт",Export)));
-        var tabs=Row();
-        int i=0;
-        foreach(var text in new[]{"Обзор","Снаряжение","Навыки","Таланты","Заметки"}){
-            int index=i++;
-            tabs.Children.Add(Gap(Flat(text,()=>{tab=index;ShowMain();},index==tab),0,6));
+        var tabs=new WrapPanel();
+        string[] labels={"Обзор","Снаряжение","Навыки","Таланты","Заметки","Черты героя и воспоминания"};
+        foreach(int index in new[]{0,5,1,2,3,4}){
+            var button=Flat(labels[index],()=>{tab=index;ShowMain();},index==tab);
+            button.Padding=new Thickness(11,8,11,8);
+            tabs.Children.Add(Gap(button,0,5));
+        }
+        if(tab==5){
+            var shell=Frame(Stack(title,Gap(tabs,9,0,13)),HeroView());
+            Content=Frame(Header(),new Border{Padding=new Thickness(24,16,24,18),MaxWidth=1490,Child=shell});
+            return;
         }
         FrameworkElement body;
         switch(tab){
@@ -139,15 +156,17 @@ partial class Planner : Window {
         }
         Page(Stack(title,Gap(tabs,9,0,13),Col(new double[]{2.22,1},Gap(body,0,15),StatsView())));
     }
+    static readonly int[] GearDisplayOrder={0,1,2,3,8,5,6,7,4,9};
     FrameworkElement Character(){
         var h=b.Hero(db);
-        var stage=new Grid{Background=new ImageBrush(HeroArt(b.hero)){Stretch=Stretch.UniformToFill,AlignmentY=AlignmentY.Top},MinHeight=460};
+        var stage=new Grid{Background=new ImageBrush(HeroArt(b.hero)){Stretch=Stretch.UniformToFill,AlignmentY=AlignmentY.Top},Height=460};
         stage.Children.Add(new Border{Background=new LinearGradientBrush(Color.FromArgb(0,0,0,0),Color.FromArgb(245,12,15,20),90){StartPoint=new Point(.5,.46),EndPoint=new Point(.5,1)}});
         for(int side=0;side<2;side++){
             var rack=new UniformGrid{Rows=5,Columns=1,HorizontalAlignment=side==0?HorizontalAlignment.Left:HorizontalAlignment.Right,Margin=new Thickness(11,10,11,10)};
             for(int j=0;j<5;j++){
-                int pos=side*5+j;var g=b.gear[pos];
+                int pos=GearDisplayOrder[side*5+j];var g=b.gear[pos];
                 var slot=B(g==null?(object)T("+",27,Soft):GearPic(g,51),()=>EditGear(pos));
+                slot.Tag="gear-slot-"+pos;
                 slot.Width=slot.Height=57;slot.Padding=new Thickness(2);slot.VerticalAlignment=VerticalAlignment.Center;
                 slot.Background=Paint("#141923");slot.Opacity=g==null?.91:1;
                 slot.BorderBrush=Paint(g==null?"#62697A":g.Source(db)!=null&&g.Source(db).gold?Gold:"#AB8AEE");
@@ -159,13 +178,14 @@ partial class Planner : Window {
         var hero=Stack(T(h[0]+"  ·  "+b.level,21,Ink,true),T(h[b.trait+2],13,Gold,true));
         foreach(TextBlock text in hero.Children)text.TextAlignment=TextAlignment.Center;
         var name=Flat(Stack(Pic(Avatar(b.hero,b.trait),54,Gold),hero),()=>ChooseHero(true));name.Margin=new Thickness(70,0,70,12);name.VerticalAlignment=VerticalAlignment.Bottom;stage.Children.Add(name);
-        return Box(Frame(Gap(Split(T("Персонаж",18,Ink,true),Flat("Изменить",()=>ChooseHero(true))),5,8,5,17),stage,
+        return Box(Frame(Stack(Gap(Split(T("Персонаж",18,Ink,true),Flat("Изменить",()=>ChooseHero(true))),5,8,5,17),
+                Gap(OriginShortcut(),0,12,8,12)),stage,
             Gap(Flat("Снаряжение     "+b.gear.Count(v=>v!=null)+" / 10      →",()=>{tab=1;ShowMain();}),5,6,6,6)),0);
     }
     FrameworkElement GearList(){
         var grid=new UniformGrid{Columns=2};
         for(int j=0;j<10;j++){
-            int i=j;var g=b.gear[i];
+            int i=GearDisplayOrder[j];var g=b.gear[i];
             var left=g==null?(FrameworkElement)Box(T("+",20,Soft),12):GearPic(g,59);
             var info=Stack(T(Rules.Slots[i],12,Soft),T(g==null?"Выбрать предмет":g.name,15,g==null?Ink:Gold,true),
                 g==null?null:T(string.Join("  ·  ",g.Lines(db).Take(2)),12,Soft));
@@ -179,7 +199,7 @@ partial class Planner : Window {
     static string[] MainStats={"hit","rate","crit","multi","hp","mana","armor","es","evade","fire","cold","light","decay","str","dex","int","critRating"};
     FrameworkElement StatsView(){
         var s=Rules.Totals(b,db);
-        var p=Stack(Split(T("Характеристики",17,Ink,true),Flat("База",()=>EditNumbers(b.@base,true,this,Commit))));
+        var p=Stack(Split(T(tab==5?"Итоги":"Характеристики",17,Ink,true),Flat("База",()=>EditNumbers(b.@base,true,this,Commit))));
         var dps=Tile(Stack(T("Урон в секунду  ·  оценка",13,"#FFD2A6"),T("≈ "+Format(s["dps"]),26,Gold,true)),Help,true);
         p.Children.Add(Gap(dps,10));
         if(b.skills[0]!=null&&s.V("flat")==0)p.Children.Add(Gap(B("Задать базовый урон",()=>EditNumbers(b.@base,true,this,Commit))));
@@ -193,10 +213,10 @@ partial class Planner : Window {
         p.Children.Add(res);
         p.Children.Add(Gap(T("СИЛ  "+Format(s.V("str"))+"     ПРВ  "+Format(s.V("dex"))+"     ИНТ  "+Format(s.V("int")),13,Soft),12));
         p.Children.Add(Gap(Flat("Как считается урон?",Help)));
-        return Box(p,15);
+        return tab==2?Stack(ResourceView(s),Gap(Box(p,15))):Stack(Box(p,15),Gap(ResourceView(s)));
     }
     void Help(){
-        Tell("Приближённый DPS = средний удар × частота. В ударе учитываются базовый урон, коэффициент навыка, суммарный бонус урона и средний эффект критов. Для Водоворота учтена двойная частота обычных ударов.\n\nПростые бонусы к жизни, защите, сопротивлениям, урону и скорости учитываются автоматически. Рейтинг крита, атрибуты, условные эффекты, синергии, поддержки, таланты героя и защита цели не переводятся автоматически в урон. Для поправок используйте ручные бонусы. Сопротивления показаны до ограничения.\n\nСправочные данные TLIDB, SS14. Сезонные правила, требования героя и специальные условия крафта проверяйте в игре.\n\nСохранения: "+Storage.FileName);
+        Tell("Приближённый DPS = средний удар × частота. В ударе учитываются базовый урон, коэффициент навыка, суммарный бонус урона и средний эффект критов. Для Водоворота учтена двойная частота обычных ударов.\n\nПростые бонусы к жизни, защите, сопротивлениям, урону и скорости учитываются автоматически. Рейтинг крита, атрибуты, условные эффекты, синергии, поддержки, сложные черты героя и защита цели не переводятся автоматически в урон. Учтённые бонусы черт и воспоминаний показаны на их вкладке. Для поправок используйте ручные бонусы. Сопротивления показаны до ограничения.\n\nСправочные данные TLIDB, SS14. Сезонные правила, требования героя и специальные условия крафта проверяйте в игре.\n\nСохранения: "+Storage.FileName);
     }
     void LibraryView(){
         var p=Stack(Split(T("Мои билды",26,Ink,true),B("Создать с нуля",()=>ChooseHero(false),true)));

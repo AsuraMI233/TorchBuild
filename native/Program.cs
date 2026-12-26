@@ -4,10 +4,10 @@ using System.Windows;
 using System.Windows.Markup;
 using System.Reflection;
 using System.Threading;
-[assembly:AssemblyTitle("TorchBuild 2")]
+[assembly:AssemblyTitle("TorchBuild 2.4")]
 [assembly:AssemblyProduct("TorchBuild")]
-[assembly:AssemblyVersion("2.2.0.0")]
-[assembly:AssemblyFileVersion("2.2.0.0")]
+[assembly:AssemblyVersion("2.4.0.0")]
+[assembly:AssemblyFileVersion("2.4.0.0")]
 namespace TorchBuild {
 static class Program {
     [STAThread] static int Main(string[] args){

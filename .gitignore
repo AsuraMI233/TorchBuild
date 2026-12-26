@@ -7,3 +7,27 @@
 bin/
 obj/
 builds.json
+builds-*.json
+
+# Generated directories
+dist/
+node_modules/
+.next/
+coverage/
+
+# Logs and diagnostic dumps
+logs/
+*.log
+*.log.*
+*.binlog
+dumps/
+*.dmp
+*.mdmp
+*.hdmp
+*.dump
+*.dump.*
+*.hprof
+*.heapsnapshot
+*.core
+*.sql.gz
+dump*.sql

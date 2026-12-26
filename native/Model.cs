@@ -24,6 +24,8 @@ class Item {
 }
 class Affix { public string id,tier,desc,family,kind; public int ilvl; public bool pre; }
 class Catalog {
+    public HeroData traits;
+    public Mechanics mechanics;
     public string[][] heroes;
     public SkillInfo[] active,passive,support;
     public Branch[] trees;
@@ -36,6 +38,7 @@ class Catalog {
         using(var reader=new StreamReader(stream)){
             var c=Storage.Json.Deserialize<Catalog>(reader.ReadToEnd());
             c.items=c.bases.Concat(c.unique).ToDictionary(i=>i.id);
+            c.traits=HeroData.Load();c.mechanics=Mechanics.Load();
             return c;
         }
     }
@@ -111,7 +114,7 @@ class Skill {
     public int level=1;
     public double factor=100;
     public Stats mods=new Stats();
-    public string[] links=new string[0];
+    public SupportLink[] links=new SupportLink[5];
 }
 class Tree {
     public int id=-1;
@@ -132,24 +135,36 @@ class Tree {
     }
 }
 class Build {
-    public int version=2,hero=-1,trait=0,level=1;
+    public HeroBaseProfile profile=new HeroBaseProfile();
+    public HeroPlan progress=new HeroPlan();
+    public HeroPath PathFor(Catalog d){return d.traits.paths[Hero(d)[2+trait]];}
+    public void ChangeHero(Catalog d,int next,int specialization,int lvl){
+        if(hero!=next)profile=new HeroBaseProfile();
+        if(hero!=next||trait!=specialization)progress=new HeroPlan();
+        hero=next;trait=specialization;level=lvl;
+        progress.Trim(this,d);
+    }
+    public string baseMode="automatic";
+    public int version=3,hero=-1,trait=0,level=1;
     public string name="Новый билд",id=Guid.NewGuid().ToString("N"),notes="";
     public Stats @base=new Stats{{"aps",1},{"multi",150}};
     public Gear[] gear=new Gear[10];
-    public Skill[] skills=new Skill[8];
+    public Skill[] skills=new Skill[9];
     public Tree[] trees={new Tree(),new Tree(),new Tree()};
     public string[] Hero(Catalog d){return d.heroes[hero];}
     public bool Check(Catalog d){
-        if((version!=1&&version!=2)||!Rules.Text(name,120)||notes==null||notes.Length>100000||
-            hero<0||hero>=d.heroes.Length||trait<0||trait+2>=Hero(d).Length||level<1||level>100||
-            !Rules.Mods(@base)||gear.Length!=10||skills.Length!=8||trees.Length!=3)return false;
+        if((version!=3||baseMode!="automatic"&&baseMode!="legacyManual")||!Rules.Text(name,120)||notes==null||notes.Length>100000||
+            hero<0||hero>=d.heroes.Length||trait<0||trait>=Hero(d).Length-2||level<1||level>100||
+            !Rules.Mods(@base)||gear.Length!=10||skills.Length!=9||trees.Length!=3)return false;
+        if(profile==null||new[]{profile.str,profile.dex,profile.intelligence}.Any(v=>v.HasValue&&(!Rules.Real(v.Value)||v.Value<0)))return false;
+        if(progress==null||!progress.Valid(this,d))return false;
         for(int i=0;i<gear.Length;i++)if(gear[i]!=null&&!gear[i].IsValid(d,i))return false;
         if(gear[4]!=null&&gear[4].Source(d)!=null&&gear[4].Source(d).two&&gear[9]!=null)return false;
         for(int i=0;i<skills.Length;i++){
             var s=skills[i];
             if(s==null)continue;
             if(!(i<5?d.active:d.passive).Any(a=>a.name==s.name)||s.level<1||s.level>20||!Rules.Real(s.factor)||s.factor<0||
-               !Rules.Mods(s.mods)||s.links.Length>5||s.links.Any(n=>!d.support.Any(a=>a.name==n)))return false;
+               !Rules.Mods(s.mods)||s.links==null||s.links.Length!=5||s.links.Any(n=>n!=null&&(d.mechanics.Find(n.id)==null||n.level.HasValue&&(n.level<1||n.level>20))))return false;
         }
         for(int i=0;i<3;i++)if(!trees[i].Valid(d)||trees[i].id>=0&&((i==0)!=(trees[i].id<6)))return false;
         return true;
@@ -162,12 +177,21 @@ class Library {
 static class Storage {
     public static readonly JavaScriptSerializer Json=new JavaScriptSerializer{MaxJsonLength=32000000,RecursionLimit=48};
     public static string Folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TorchBuild","Native");
-    public static string FileName {get{return Path.Combine(Folder,"builds.json");}}
+    public static string FileName {get{return Path.Combine(Folder,"builds-v3.json");}}
     public static T Clone<T>(T obj){return Json.Deserialize<T>(Json.Serialize(obj));}
     public static Library Open(Catalog d){
-        if(!File.Exists(FileName))return new Library();
-        var lib=Json.Deserialize<Library>(File.ReadAllText(FileName));
-        if(lib==null||lib.builds==null||!lib.builds.All(x=>x.Check(d)))throw new InvalidDataException("Проверьте "+FileName);
+        var previous=Path.Combine(Folder,"builds-2.3.json");
+        var source=File.Exists(FileName)?FileName:File.Exists(previous)?previous:Path.Combine(Folder,"builds.json");
+        if(!File.Exists(source))return new Library();
+        Library lib;
+        try{lib=BuildMigration.ReadLibrary(File.ReadAllText(source),d);}
+        catch(Exception e){
+            var backup=source+".bak";
+            string hint=File.Exists(backup)?"\nРезервная копия находится в "+backup+
+                ". Сохраните повреждённый файл отдельно и скопируйте резерв на его место.":"\nПроверьте файл или импортируйте ранее экспортированные билды.";
+            throw new InvalidDataException("Не удалось открыть "+source+"\n"+e.Message+hint,e);
+        }
+        if(source!=FileName)Save(lib);
         return lib;
     }
     public static void Save(Library lib){
@@ -179,9 +203,9 @@ static class Storage {
     }
     public static Build Import(string path,Catalog d){
         if(new FileInfo(path).Length>2000000)throw new InvalidDataException();
-        var b=Json.Deserialize<Build>(File.ReadAllText(path));
+        var b=BuildMigration.UpgradeBuild(Json.DeserializeObject(File.ReadAllText(path)),d);
         if(b==null||!b.Check(d))throw new InvalidDataException();
-        b.version=2;b.id=Guid.NewGuid().ToString("N");
+        b.id=Guid.NewGuid().ToString("N");
         return b;
     }
 }
@@ -192,7 +216,7 @@ static class Rules {
     public static bool Real(double n){return Math.Abs(n)<=1e9;}
     public static bool Mods(Stats s){return s!=null&&s.All(k=>Names.ContainsKey(k.Key)&&Real(k.Value));}
     internal static readonly Dictionary<string,string> Names=new Dictionary<string,string>{
-        {"flat","Базовый урон"},{"aps","Ударов в сек."},{"inc","Урон, %"},{"speed","Скорость, %"},{"crit","Шанс крита, %"},{"multi","Крит. урон, %"},
+        {"sealComp","Компенсация запечатывания, %"},{"flat","Базовый урон"},{"aps","Ударов в сек."},{"inc","Урон, %"},{"speed","Скорость, %"},{"crit","Шанс крита, %"},{"multi","Крит. урон, %"},
         {"hp","Здоровье"},{"mana","Мана"},{"armor","Броня"},{"es","Энергощит"},{"evade","Уклонение"},
         {"fire","Огонь, %"},{"cold","Холод, %"},{"light","Молния, %"},{"decay","Эрозия, %"},
         {"str","Сила"},{"dex","Проворство"},{"int","Интеллект"},{"critRating","Рейтинг крита"},
@@ -254,10 +278,14 @@ static class Rules {
             if(pos==4&&local.V("weaponRate")>0)s["aps"]=local.V("weaponRate")*(1+local.V("localSpeed")/100);
             s.Sum(local);s.Sum(item.mods);
         }
-        foreach(var skill in b.skills)if(skill!=null)s.Sum(skill.mods);
+        foreach(var skill in b.skills)if(skill!=null)s.Sum(skill.mods.Where(k=>k.Key!="sealComp").ToDictionary(k=>k.Key,k=>k.Value));
         foreach(var t in b.trees)for(int j=0;j<t.ranks.Length;j++)
             if(t.ranks[j]>0)Effect(s,d.trees[t.id].nodes[j].desc,tags,t.ranks[j]);
+        var hero=b.progress.Bonuses(b,d,tags);
+        s.Sum(hero);
+        d.mechanics.CalculateBase(b,d,s);
         foreach(string k in new[]{"hp","mana","es","armor","evade"})s[k]=Math.Max(0,s.V(k)*(1+s.V(k+"Pct")/100));
+        s["hp"]*=1+hero.V("moreHp")/100;
         s["crit"]=Math.Min(100,Math.Max(0,s.V("crit")));
         s["multi"]=Math.Max(100,s.V("multi"));
         s["rate"]=Math.Max(0,s.V("aps")*(1+s.V("speed")/100)*(main!=null&&main.name=="Водоворот"?2:1));

@@ -6,7 +6,8 @@ try {
     $options=@('/nologo','/platform:x64','/optimize+','/codepage:65001','/r:System.Web.Extensions.dll',
         '/win32manifest:desktop\app.manifest','/win32icon:desktop\TorchBuild.ico',
         '/resource:native\portraits.zip,portraits.zip','/resource:native\Theme.xaml,Theme.xaml','/resource:native\catalog.gz,catalog.gz',
-        '/r:System.IO.Compression.dll','/resource:native\items.zip,items.zip')
+        '/r:System.IO.Compression.dll','/resource:native\items.zip,items.zip',
+        '/resource:native\mechanics.json,mechanics.json','/resource:native\hero.gz,hero.gz','/resource:native\traits.zip,traits.zip')
     foreach($lib in 'PresentationCore','PresentationFramework','WindowsBase'){
         $options+="/r:$framework\WPF\$lib.dll"
     }
@@ -16,12 +17,12 @@ try {
         New-Item -ItemType Directory -Force -Path .test | Out-Null
         $options+=@('/target:exe','/define:TEST','/out:.test\NativeTest.exe')
     }else{
-        $options+=@('/target:winexe','/out:TorchBuild-2.exe')
+        $options+=@('/target:winexe','/out:TorchBuild-2.4.exe')
     }
     & "$framework\csc.exe" @options 'native\*.cs'
     if($LASTEXITCODE -ne 0){throw 'Compilation failed'}
     if($Test){
         & .\.test\NativeTest.exe
         if($LASTEXITCODE -ne 0){throw 'Tests failed'}
-    }else{ Get-Item -LiteralPath 'TorchBuild-2.exe' | Select-Object FullName,Length }
+    }else{ Get-Item -LiteralPath 'TorchBuild-2.4.exe' | Select-Object FullName,Length }
 } finally {Pop-Location}

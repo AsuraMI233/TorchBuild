@@ -238,13 +238,15 @@ partial class Planner : Window {
         subpage(Frame(Gap(T(title.Trim('<','>'),18,Gold,true),0,0,14),Scroll(panel),
             InlineFoot(()=>subpage(null),()=>{draft.rolls[slot]=Choice.Make("",title);refresh();},"Очистить выбор")));
     }
-    FrameworkElement RollCard(string line,Choice roll,Action update,List<TextBox> fields){
+    FrameworkElement RollCard(string line,Choice roll,Action update,List<TextBox> fields,MemoryMod memory=null){
         var label=T(roll.Apply(line),14,Ink,true);
         var p=Stack(label);
         var tags=b.skills[0]==null?"":db.active.First(skill=>skill.name==b.skills[0].name).tags;
         var calculated=new Stats();
-        Rules.Effect(calculated,label.Text,tags,1);
-        if(calculated.Count==0)p.Children.Add(Gap(T("Вручную",12,Soft),3));
+        if(memory==null)Rules.Effect(calculated,label.Text,tags,1);
+        else calculated=HeroPlan.ModStats(memory,roll,tags);
+        if(calculated.Count==0&&(memory==null||memory.kind!=3&&!line.Contains("к уровню характеристик героя")))
+            p.Children.Add(Gap(T(memory==null?"Вручную":"Вне текущего расчёта",12,Soft),3));
         var matches=Choice.Range.Matches(line);
         for(int i=0;i<matches.Count;i++){
             int index=i;
@@ -266,6 +268,7 @@ partial class Planner : Window {
                 value.Tag=valid?null:"invalid";
                 value.BorderBrush=Paint(valid?Line:Red);
                 if(valid){typing=true;slider.Value=x;typing=false;}
+                if(memory!=null)update();
             };
             slider.ValueChanged+=(s,e)=>{
                 roll.values[index]=Math.Round(slider.Value,precision);

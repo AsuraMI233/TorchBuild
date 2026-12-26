@@ -28,7 +28,7 @@ partial class Planner : Window {
         changeSlot.Width=194;
         changeSlot.SelectionChanged+=(sender,args)=>{if(changeSlot.SelectedIndex>=0)EditGear(changeSlot.SelectedIndex);};
         var breadcrumb=Row(Flat("←  К билду",ShowMain),Gap(T("Снаряжение",20,Ink,true),0,18,0,9),changeSlot);
-        var heading=Gap(Split(breadcrumb,Row(T(b.Hero(db)[0]+"   ·   Ур. "+b.level,14,Soft),Gap(Pic(HeroArt(b.hero),40),0,0,0,12))),0,0,14);
+        var heading=Gap(Split(breadcrumb,Row(T(b.Hero(db)[0]+"   ·   Ур. "+b.level,14,Soft),Gap(Pic(Avatar(b.hero,b.trait),40),0,0,0,12))),0,0,14);
         var container=new Border{Child=Frame(heading,mainPanel,toolbar),Padding=new Thickness(22,14,22,17),MaxWidth=1490};
         var root=Frame(Header(),container);
         root.Background=Paint(Bg);Content=root;

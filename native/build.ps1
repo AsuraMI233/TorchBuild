@@ -5,13 +5,13 @@ try {
     $framework="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
     $options=@('/nologo','/platform:x64','/optimize+','/codepage:65001','/r:System.Web.Extensions.dll',
         '/win32manifest:desktop\app.manifest','/win32icon:desktop\TorchBuild.ico',
-        '/resource:native\Theme.xaml,Theme.xaml','/resource:native\catalog.gz,catalog.gz',
+        '/resource:native\portraits.zip,portraits.zip','/resource:native\Theme.xaml,Theme.xaml','/resource:native\catalog.gz,catalog.gz',
         '/r:System.IO.Compression.dll','/resource:native\items.zip,items.zip')
     foreach($lib in 'PresentationCore','PresentationFramework','WindowsBase'){
         $options+="/r:$framework\WPF\$lib.dll"
     }
     $options+="/r:$framework\System.Xaml.dll"
-    foreach($atlas in 'rehan','heroes','skills','gear'){$options+="/resource:assets\$atlas.png,$atlas.png"}
+    foreach($atlas in 'rehan','heroes','gear'){$options+="/resource:assets\$atlas.png,$atlas.png"}
     if($Test){
         New-Item -ItemType Directory -Force -Path .test | Out-Null
         $options+=@('/target:exe','/define:TEST','/out:.test\NativeTest.exe')

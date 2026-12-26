@@ -15,15 +15,18 @@ partial class Planner : Window {
         public readonly Dictionary<string,int> Map;
         readonly ZipArchive archive;
         readonly Dictionary<int,BitmapSource> decoded=new Dictionary<int,BitmapSource>();
-        public EquipmentIcons(){
-            archive=new ZipArchive(Assembly.GetExecutingAssembly().GetManifestResourceStream("items.zip"), ZipArchiveMode.Read);
+        public EquipmentIcons(string resource="items.zip"){
+            archive=new ZipArchive(Assembly.GetExecutingAssembly().GetManifestResourceStream(resource), ZipArchiveMode.Read);
             using(var sr=new StreamReader(archive.GetEntry("icons.json").Open())){
                 var data=Storage.Json.Deserialize<Dictionary<string,object>>(sr.ReadToEnd());
                 Map=Storage.Json.ConvertToType<Dictionary<string,int>>(data["map"]);
             }
         }
         public BitmapSource For(Item def){
-            int index=Map[def.id];
+            return Get(def.id);
+        }
+        public BitmapSource Get(string key){
+            int index=Map[key];
             BitmapSource img;
             if(!decoded.TryGetValue(index,out img)){
                 using(var entry=archive.GetEntry(index+".png").Open())
@@ -35,7 +38,7 @@ partial class Planner : Window {
                     bitmap.CacheOption=BitmapCacheOption.OnLoad;
                     bitmap.EndInit();
                     bitmap.Freeze();
-                    img=decoded[index]=Fit(bitmap);
+                    img=decoded[index]=key.StartsWith("heroes")||key.StartsWith("active")||key.StartsWith("support")||key.StartsWith("passive")?bitmap:Fit(bitmap);
                 }
             }
             return img;

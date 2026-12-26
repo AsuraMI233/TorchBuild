@@ -1,10 +1,14 @@
-# TorchBuild 2.1
+# TorchBuild 2.2
 
 Неофициальный русскоязычный планировщик билдов для **Torchlight: Infinite**. Создайте героя с пустыми слотами, подберите экипировку, навыки и таланты. Сохраните копию билда, чтобы сравнить варианты.
 
-**[Скачать TorchBuild 2.1 для Windows x64](https://github.com/AsuraMI233/TorchBuild/releases/download/v2.1.0/TorchBuild-2.1.0-win-x64.zip)** · [Страница релиза](https://github.com/AsuraMI233/TorchBuild/releases/tag/v2.1.0)
+**[Скачать TorchBuild 2.2 для Windows x64](https://github.com/AsuraMI233/TorchBuild/releases/download/v2.2.0/TorchBuild-2.2.0-win-x64.zip)** · [Страница релиза](https://github.com/AsuraMI233/TorchBuild/releases/tag/v2.2.0)
 
 Распакуйте ZIP и запустите **TorchBuild-2.exe**. Требуется .NET Framework 4.8. Программа работает без установки и подключения к интернету.
+
+![Выбор героя](start-preview.png)
+
+![Навыки](skills-preview.png)
 
 ![Редактор экипировки TorchBuild](unique-preview.png)
 
@@ -28,6 +32,8 @@
 
 ## Данные и ограничения
 
+Игровые портреты для 28 характеристик 12 героев и иконки для 424 записей навыков встроены в portraits.zip вместе с адресами источников. См. [героев](https://tlidb.com/ru/Hero), [активные навыки](https://tlidb.com/ru/Active_Skill), [пассивные навыки](https://tlidb.com/ru/Passive_Skill) и [поддержки](https://tlidb.com/ru/Support_Skill).
+
 Иконки для 635 баз и 339 вариантов легендарной экипировки взяты со страниц [типов снаряжения](https://tlidb.com/ru/Craft) и [легендарных предметов](https://tlidb.com/ru/Legendary_Gear) TLIDB. В базе 573 разных изображения, некоторые предметы используют одинаковую графику. Старые предметы без идентификатора подбираются по названию. Если совпадения нет, остаётся прежняя условная иконка.
 
 Файл icons.json связывает идентификаторы с адресами на cdn.tlidb.com. Архив items.zip содержит локальные PNG и список соответствий. Сборка включает архив в EXE. Для отдельного обновления графики используйте pack-icons.ps1 на Windows с кодеком WebP и PowerShell 7. Запускайте в чистом каталоге кеша .test/icons.
@@ -45,4 +51,6 @@ DPS служит для оценки. Учитываются простые чи
 Интерфейс реализован на WPF, код на C#. Theme.xaml задаёт стили стандартных элементов Windows. catalog.gz содержит сжатый JSON. Для чтения JSON используется сериализатор .NET Framework из System.Web.Extensions. Сборка и запуск не используют JavaScript или браузер. Для графики используются ранее созданные иллюстрации проекта.
 
 Из корня проекта в PowerShell запустите `& .\native\build.ps1`. При сборке используются системный компилятор C#, значок и манифест из desktop, графика из assets. Проверка модели и интерфейса выполняется командой `& .\native\build.ps1 -Test` с отдельными тестовыми сохранениями в .test.
+
+
 

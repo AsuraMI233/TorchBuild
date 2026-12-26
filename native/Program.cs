@@ -1,0 +1,43 @@
+using System;
+using System.IO;
+using System.Windows;
+using System.Windows.Markup;
+using System.Reflection;
+using System.Threading;
+[assembly:AssemblyTitle("TorchBuild 2")]
+[assembly:AssemblyProduct("TorchBuild")]
+[assembly:AssemblyVersion("2.2.0.0")]
+[assembly:AssemblyFileVersion("2.2.0.0")]
+namespace TorchBuild {
+static class Program {
+    [STAThread] static int Main(string[] args){
+        bool first;
+#if TEST
+        using(var mutex=new Mutex(true,@"Local\TorchBuild.Native.Tests",out first)){
+#else
+        using(var mutex=new Mutex(true,@"Local\TorchBuild.Native.2",out first)){
+#endif
+            if(!first){MessageBox.Show("TorchBuild 2 уже запущен.");return 0;}
+            try{
+                var app=new Application();
+                using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Theme.xaml"))
+                    app.Resources=(ResourceDictionary)XamlReader.Load(stream);
+                var db=Catalog.Load();
+#if TEST
+                return Planner.Test(db);
+#else
+                return app.Run(new Planner(db));
+#endif
+            }catch(Exception e){
+#if TEST
+                Console.Error.WriteLine(e);
+#else
+                MessageBox.Show(e.Message,"TorchBuild 2",MessageBoxButton.OK,MessageBoxImage.Error);
+#endif
+                return 1;
+            }
+        }
+    }
+}
+}
+

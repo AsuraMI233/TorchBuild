@@ -28,17 +28,21 @@ partial class Planner : Window {
         changeSlot.Width=194;
         changeSlot.SelectionChanged+=(sender,args)=>{if(changeSlot.SelectedIndex>=0)EditGear(changeSlot.SelectedIndex);};
         var breadcrumb=Row(Flat("←  К билду",ShowMain),Gap(T("Снаряжение",20,Ink,true),0,18,0,9),changeSlot);
-        var heading=Gap(Split(breadcrumb,Row(T(b.Hero(db)[0]+"   ·   Ур. "+b.level,14,Soft),Gap(Pic(Avatar(b.hero,b.trait),40),0,0,0,12))),0,0,14);
+        var coverage=b.gearCoverage==null?null:b.gearCoverage[pos];
+        var heading=Gap(Stack(Split(breadcrumb,Row(T(b.Hero(db)[0]+"   ·   Ур. "+b.level,14,Soft),Gap(Pic(Avatar(b.hero,b.trait),40),0,0,0,12))),
+            coverage==null?null:Gap(T("Пропуски импорта · "+coverage.Length+
+                ". При установке выбранного предмета его характеристики считаются подтверждёнными.",12,Gold),7)),0,0,14);
+        if(coverage!=null)heading.ToolTip=string.Join("\n",coverage.Select(issue=>GearCoverage.Describe(pos,issue)).Distinct());
         var container=new Border{Child=Frame(heading,mainPanel,toolbar),Padding=new Thickness(22,14,22,17),MaxWidth=1490};
         var root=Frame(Header(),container);
         root.Background=Paint(Bg);Content=root;
-        if(pos==9&&b.gear[4]!=null&&b.gear[4].Source(db)!=null&&b.gear[4].Source(db).two){
+        if(pos==9&&b.gear[4]!=null&&b.gear[4].IsTwoHanded(db)){
             mainPanel.Content=Box(Stack(T("Вторая рука занята",22,Ink,true),Gap(T("Чтобы выбрать предмет для второй руки, смените двуручное оружие.",15,Soft)),
                 Gap(B("Перейти к оружию",()=>EditGear(4),true),18)));
             return;
         }
         Gear draft=orig==null?null:Storage.Clone(orig);
-        bool gold=draft!=null&&draft.Source(db)!=null&&draft.Source(db).gold;
+        bool gold=draft!=null&&(draft.IsSteamReference()||draft.Source(db)!=null&&draft.Source(db).gold);
         var search=Input("");
         var category=Combo(new[]{"Все типы"});
         var found=new ListBox();
@@ -66,8 +70,10 @@ partial class Planner : Window {
             warn("");
         };
         Action compare=()=>{
-            var plan=Storage.Clone(b);plan.gear[pos]=draft;
-            if(draft!=null&&draft.Source(db)!=null&&draft.Source(db).two)plan.gear[9]=null;
+            string rulesIssue=BuildRules.CalculationIssue(b);
+            if(rulesIssue!=null){difference.Text=rulesIssue;return;}
+            var plan=Storage.Clone(b);plan.SetGear(pos,draft);
+            if(draft!=null&&draft.IsTwoHanded(db))plan.SetGear(9,null);
             var next=Rules.Totals(plan,db);
             var changes=new List<string>();
             foreach(string k in new[]{"dps","flat","hp","armor","es","evade","mana","fire","cold","light","decay","str","dex","int","rate","multi","critRating","inc"}){
@@ -101,6 +107,12 @@ partial class Planner : Window {
             };
             if(item==null){
                 page.Children.Add(T(draft.name,22,Gold,true));
+                if(draft.IsSteamReference()){
+                    page.Children.Add(Gap(T(draft.ReferenceNotice(),14,Soft)));
+                    if(draft.cachedUnique!=null)page.Children.Add(Gap(UniqueRollDetails(draft.cachedUnique),6));
+                    foreach(var line in draft.Lines(db))page.Children.Add(Gap(T(line,13,Soft),5));
+                    return;
+                }
                 page.Children.Add(Gap(T("Предмет перенесён из первой версии. Его ручные бонусы сохранены. Выберите базу слева, чтобы собрать новый предмет.",14,Soft)));
                 page.Children.Add(Gap(B("Изменить бонусы",extra)));return;
             }
@@ -108,18 +120,42 @@ partial class Planner : Window {
             page.Children.Add(Col(new double[]{0,1},ItemPic(item,79),Gap(Stack(
                 T(gold?"ЛЕГЕНДАРНЫЙ ПРЕДМЕТ":"СОЗДАНИЕ ПРЕДМЕТА",11,gold?Gold:"#C4A0FF",true),
                 T(item.name,21,Ink,true),T(item.type+"   ·   Требуется ур. "+item.req,13,b.level<item.req?Gold:Soft)),0,0,0,14)));
-            if(item.two&&b.gear[9]!=null)page.Children.Add(Gap(T("Двуручное оружие снимет предмет из второй руки.",13,Gold)));
+            if(draft.IsTwoHanded(db)&&b.gear[9]!=null)page.Children.Add(Gap(T("Двуручное оружие снимет предмет из второй руки.",13,Gold)));
             var basePanel=Stack(T("База   ·   "+basis.name,15,Ink,true));
             foreach(string line in basis.lines)basePanel.Children.Add(Gap(T(line,14,"#91C6FC"),3));
             if(basis.lines.Length==0)basePanel.Children.Add(T("Нет встроенных числовых свойств",13,Soft));
+            if(BuildRules.Id(b)==BuildRules.Ss13&&basis.slot==4&&!item.gold){
+                var rarity=Combo(new[]{"Неизвестна","Редкое (фиолетовое)","Другая редкость"},
+                    !draft.recordedRareWeapon.HasValue?0:draft.recordedRareWeapon.Value?1:2);
+                rarity.Tag="gear-archive-rarity";
+                rarity.SelectionChanged+=(s,e)=>draft.recordedRareWeapon=rarity.SelectedIndex==0?(bool?)null:rarity.SelectedIndex==1;
+                var projectiles=Input(draft.recordedBaseProjectileCount.HasValue?draft.recordedBaseProjectileCount.Value.ToString():"",3);
+                projectiles.Tag=null;
+                projectiles.TextChanged+=(s,e)=>{
+                    int count;
+                    if(projectiles.Text.Trim()==""){draft.recordedBaseProjectileCount=null;projectiles.Tag=null;}
+                    else if(int.TryParse(projectiles.Text,out count)&&count>=0&&count<=100){
+                        draft.recordedBaseProjectileCount=count;projectiles.Tag=null;
+                    }else projectiles.Tag="invalid";
+                };
+                fields.Add(projectiles);
+                var required=DamageToggle("Базовый бонус обязателен для этого билда",draft.recordedBaseProjectilesRequired,
+                    value=>draft.recordedBaseProjectilesRequired=value);
+                basePanel.Children.Add(Gap(T("Сверьте редкость и встроенную строку со старой карточкой оружия.",13,Soft),7));
+                basePanel.Children.Add(Gap(Col(new double[]{1,1},Gap(Field("Редкость в архиве",rarity),0,8),
+                    Field("Базовый бонус снарядов · пусто, если неизвестен",projectiles)),5));
+                basePanel.Children.Add(Gap(required,5));
+            }else if(draft.recordedBaseProjectileCount.HasValue)
+                basePanel.Children.Add(Gap(T("Базовый бонус снарядов по архивным данным · "+draft.recordedBaseProjectileCount,13,Soft),7));
             page.Children.Add(Gap(Box(basePanel,13,"#111722"),14));
             if(item.gold){
                 page.Children.Add(Sub("Свойства предмета"));
+                if(item.variants!=null)page.Children.Add(Gap(T(Gear.SteamUniqueNotice,13,Soft),0,0,7));
                 for(int i=0;i<item.lines.Length;i++){
                     int slot=i;
                     if(item.choices!=null&&item.choices.ContainsKey(item.lines[i])){
                         page.Children.Add(Gap(B("Выбрать  ·  "+item.lines[i].Trim('<','>'),()=>PickUnique(subpage,item,draft,slot,render)),0,0,6));
-                        if(string.IsNullOrEmpty(draft.rolls[i].id))continue;
+                        if(item.variants==null&&string.IsNullOrEmpty(draft.rolls[i].id))continue;
                     }
                     page.Children.Add(Gap(RollCard(draft.RollText(item,i),draft.rolls[i],compare,fields),0,0,7));
                 }
@@ -198,21 +234,26 @@ partial class Planner : Window {
         mode(gold);render();
         var clear=Flat("×",()=>{search.Text="";search.Focus();});
         clear.ToolTip="Очистить поиск";
-        var left=Frame(Stack(filterBar,Gap(Field("Поиск по названию или свойству",Split(search,clear))),Gap(category),Gap(summary,10,0,6)),found);
+        var external=Flat("Проверить уникальный ID",()=>ShowUniqueLookup(pos,()=>EditGear(pos)));
+        external.Tag="gear-unique-cache";
+        var left=Frame(Stack(filterBar,Gap(Field("Поиск по названию или свойству",Split(search,clear))),Gap(category),
+            Gap(external,5),Gap(summary,10,0,6)),found);
         leftPane.Content=Box(left,13);
         Action equip=()=>{
             warn("");
             if(fields.Any(input=>input.Tag!=null)){warn("Введите значения в пределах отмеченных диапазонов.");return;}
             if(draft==null||!draft.IsValid(db,pos)){warn("Выберите предмет и проверьте название и значения.");return;}
-            if(draft.Source(db)!=null&&draft.Source(db).two&&b.gear[9]!=null){
+            if(draft.IsTwoHanded(db)&&b.gear[9]!=null){
                 subpage(Stack(T("Снять предмет из второй руки?",21,Ink,true),
                     Gap(T("Двуручное оружие займёт обе руки. Будет снят предмет «"+b.gear[9].name+"».",14,Soft)),
-                    InlineFoot(()=>subpage(null),()=>{b.gear[9]=null;b.gear[pos]=draft;Commit();},"Снять и надеть")));
+                    InlineFoot(()=>subpage(null),()=>{b.SetGear(9,null);b.SetGear(pos,draft);Commit();},"Снять и надеть")));
                 return;
             }
-            b.gear[pos]=draft;Commit();
+            if(draft.IsTwoHanded(db))b.SetGear(9,null);
+            b.SetGear(pos,draft);Commit();
         };
-        primaryBar.Content=Col(new double[]{0,1,0},orig==null?null:Gap(B("Снять",()=>{b.gear[pos]=null;Commit();}),0,14),
+        primaryBar.Content=Col(new double[]{0,1,0},orig==null&&coverage==null?null:Gap(B(orig==null?"Подтвердить пустой слот":"Снять",
+            ()=>{b.SetGear(pos,null);Commit();}),0,14),
             Gap(difference,0,14),Row(B("Отмена",ShowMain),Gap(B("Надеть",equip,true),0,0,0,10)));
         root.KeyDown+=(s,e)=>{
             if(e.Key!=System.Windows.Input.Key.Escape)return;
@@ -228,15 +269,19 @@ partial class Planner : Window {
     void PickUnique(Action<FrameworkElement> subpage,Item item,Gear draft,int slot,Action refresh){
         string title=item.lines[slot];
         var panel=Stack();
-        foreach(var line in item.choices[title]){
+        foreach(var id in item.choices[title]){
+            var line=item.ChoiceText(id);
             var button=Tile(T(line),()=>{
-                if(draft.rolls[slot].id!=line)draft.rolls[slot]=Choice.Make(line,line);
+                if(draft.rolls[slot].id!=id)draft.rolls[slot]=Choice.Make(id,line);
                 refresh();
-            },draft.rolls[slot].id==line);
+            },draft.rolls[slot].id==id);
             panel.Children.Add(Gap(button,0,0,8));
         }
         subpage(Frame(Gap(T(title.Trim('<','>'),18,Gold,true),0,0,14),Scroll(panel),
-            InlineFoot(()=>subpage(null),()=>{draft.rolls[slot]=Choice.Make("",title);refresh();},"Очистить выбор")));
+            InlineFoot(()=>subpage(null),()=>{
+                if(!string.IsNullOrEmpty(draft.rolls[slot].id))draft.rolls[slot]=Choice.Make("",title);
+                refresh();
+            },item.variants==null?"Очистить выбор":"Вернуть обычное свойство")));
     }
     FrameworkElement RollCard(string line,Choice roll,Action update,List<TextBox> fields,MemoryMod memory=null){
         var label=T(roll.Apply(line),14,Ink,true);

@@ -64,6 +64,8 @@ partial class Planner : Window {
     }
     static readonly Lazy<EquipmentIcons> Icons=new Lazy<EquipmentIcons>(()=>new EquipmentIcons());
     Border GearPic(Gear gear,double side){
+        if(gear.cachedUnique!=null)return new Border{Width=side,Height=side,Child=T("#",20,Gold,true),
+            Background=Paint(Card),ToolTip=gear.cachedUnique.Provenance()};
         var item=gear.Source(db);
         // Version 1 allowed free-form names without an item identifier.
         if(item==null)item=db.items.Values.FirstOrDefault(x=>x.name==gear.name);

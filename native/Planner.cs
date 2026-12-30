@@ -8,6 +8,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Reflection;
+using System.Security;
 using System.Globalization;
 using Microsoft.Win32;
 using Stats=System.Collections.Generic.Dictionary<string,double>;
@@ -17,14 +18,22 @@ partial class Planner : Window {
 
     readonly Catalog db;
     readonly Library lib;
+    internal readonly UniqueCache itemCache;
+    internal readonly PublicBuildCache publicBuilds;
     Build b;
     int tab,branch,node;
     bool ok=true;
-    public Planner(Catalog database){
+    public Planner(Catalog database):this(database,new UniqueCache(Path.Combine(Storage.Folder,"unique-cache"))){}
+    internal Planner(Catalog database,UniqueCache cache,PublicBuildCache references=null){
         db=database;lib=Storage.Open(db);
+        itemCache=cache;
+        publicBuilds=references??new PublicBuildCache(Path.Combine(Storage.Folder,"public-builds-v1"));
+#if !TEST
+        Loaded+=async(sender,args)=>await itemCache.Refresh(false);
+#endif
         FontFamily=new FontFamily("Segoe UI");FontSize=14;Background=Paint(Bg);Foreground=Paint(Ink);
         UseLayoutRounding=true;
-        Title="TorchBuild 2.4   ·   Torchlight: Infinite";
+        Title="TorchBuild "+Program.Version+"   ·   Torchlight: Infinite";
         WindowStartupLocation=WindowStartupLocation.CenterScreen;
         Width=Math.Min(1440,SystemParameters.WorkArea.Width-24);
         Height=Math.Min(935,SystemParameters.WorkArea.Height-24);
@@ -47,11 +56,44 @@ partial class Planner : Window {
         if(!lib.builds.Contains(x))lib.builds.Insert(0,x);
         b=x;tab=branch=node=heroSlot=0;Commit();
     }
+    string SaveNewBuild(Build build){
+        var staged=new Library{builds=new List<Build>(lib.builds),current=0,Recovery=lib.Recovery};
+        staged.builds.Insert(0,build);
+        try{Storage.Save(staged);}
+        catch(IOException){return "Не удалось записать билд. Библиотека сохранена в прежнем состоянии.";}
+        catch(UnauthorizedAccessException){return "Нет доступа на запись. Библиотека сохранена в прежнем состоянии.";}
+        catch(SecurityException){return "Нет доступа на запись. Библиотека сохранена в прежнем состоянии.";}
+        lib.builds=staged.builds;lib.current=staged.current;
+        b=build;tab=branch=node=heroSlot=0;ok=true;
+        ShowMain();
+        return null;
+    }
     void Import(){
         var dialog=new OpenFileDialog{Title="Импорт билда TorchBuild",Filter="Билд TorchBuild|*.json"};
         if(dialog.ShowDialog(this)!=true)return;
-        try{SelectBuild(Storage.Import(dialog.FileName,db));}
-        catch{Tell("Не удалось прочитать билд. Выберите JSON, экспортированный из TorchBuild 1, 2.2, 2.3 или 2.4.");}
+        ImportBuildFile(dialog.FileName);
+    }
+    void ImportBuildFile(string path){
+        Build repaired=null;
+        try{
+            var issue=SaveNewBuild(Storage.Import(path,db,out repaired));
+            if(issue!=null)Tell(issue);
+        }
+        catch(InvalidDataException error){
+            if(repaired==null){Tell(string.IsNullOrEmpty(error.Message)?"Не удалось прочитать билд.":error.Message);return;}
+            var issue=T("",13,Gold);
+            var save=B("Сохранить исправленную копию",()=>{
+                var copy=Storage.Clone(repaired);
+                copy.id=Guid.NewGuid().ToString("N");
+                issue.Text=copy.Check(db)?SaveNewBuild(copy)??"":"Исправленная копия не прошла проверку.";
+            },true);
+            save.Tag="talent-repair-save";
+            var cancel=Flat("Отмена",ShowMain);cancel.Tag="talent-repair-cancel";
+            Page(Box(Stack(T("Исправление ключевых талантов",22,Ink,true),Gap(T(error.Message,14,Gold),8),
+                Gap(T("В копии снимаются только недоступные ключевые таланты. Обычные узлы и лимит очков сохраняются.",13,Soft),7),
+                Gap(Row(cancel,Gap(save,0,0,0,8)),12),Gap(issue,6))));
+        }
+        catch{Tell("Не удалось прочитать билд. Выберите JSON, экспортированный из TorchBuild версий 1–"+Program.Version+".");}
     }
     void Export(){
         var filename=b.name;
@@ -66,11 +108,18 @@ partial class Planner : Window {
     FrameworkElement Header(){
         var mark=new System.Windows.Shapes.Path{Data=Geometry.Parse("M26,0 L21,16 36,8 32,19 40,16 33,34 19,45 25,31 15,35 24,21 10,30 12,38 2,29 7,9 11,19 Z"),
             Width=28,Height=33,Stretch=Stretch.Fill,Fill=new LinearGradientBrush(Color.FromRgb(255,209,90),Color.FromRgb(255,92,17),90)};
-        var logo=Row(mark,Gap(T("Torch",23,Ink,true),0,0,0,9),T("Build",23,Gold,true),Gap(T("2.4",14,Soft,true),0,0,0,5));
-        var nav=Row(Flat("Конструктор",ShowMain),Flat("Мои билды  ·  "+lib.builds.Count,LibraryView),Flat("Сравнение",CompareView));
-        var actions=Row(B("Импорт",Import),Gap(B("＋  Новый билд",()=>ChooseHero(false),true),0,0,0,10));
+        var logo=Row(mark,Gap(T("Torch",23,Ink,true),0,0,0,9),T("Build",23,Gold,true),Gap(T(Program.Version,14,Soft,true),0,0,0,5));
+        var nav=new WrapPanel{VerticalAlignment=VerticalAlignment.Center};
+        foreach(var link in new[]{Flat("Конструктор",ShowMain),Flat("Мои билды  ·  "+lib.builds.Count,LibraryView),
+                Flat("Сравнение",CompareView),Flat("Каталог",GameDataView)}){
+            link.Padding=new Thickness(9,9,9,9);
+            nav.Children.Add(link);
+        }
+        if(lib.Recovery!=null)nav.Children.Add(Flat("Восстановление · "+lib.Recovery.rejected.Length,LibraryView));
+        var actions=Row(B("Импорт",Import),Gap(B("Импорт из Steam",ImportSteam),0,0,0,6),
+            Gap(B("＋  Новый билд",()=>ChooseHero(false),true),0,0,0,10));
         return new Border{Background=Paint("#151922"),Padding=new Thickness(25,13,25,13),BorderBrush=Paint(Line),BorderThickness=new Thickness(0,0,0,1),
-            Child=Col(new double[]{0,1,0},logo,Gap(nav,0,0,0,19),actions)};
+            Child=Col(new double[]{0,1,0},logo,Gap(nav,0,0,0,12),actions)};
     }
     void Page(UIElement page){
         var root=Frame(Header(),Scroll(new Border{Padding=new Thickness(24,16,24,18),MaxWidth=1490,Child=page}));
@@ -137,7 +186,16 @@ partial class Planner : Window {
             var button=Flat(labels[index],()=>{tab=index;ShowMain();},index==tab);
             button.Padding=new Thickness(11,8,11,8);
             tabs.Children.Add(Gap(button,0,5));
+            if(index==3){
+                var pets=Flat("Питомцы",EditPacts);
+                pets.Padding=button.Padding;pets.Tag="nav-pacts";
+                tabs.Children.Add(Gap(pets,0,5));
+            }
         }
+        var advice=Flat("Советы по билду",AdviceView);
+        advice.Tag="nav-advice";
+        advice.Padding=new Thickness(11,8,11,8);
+        tabs.Children.Add(Gap(advice,0,5));
         if(tab==5){
             var shell=Frame(Stack(title,Gap(tabs,9,0,13)),HeroView());
             Content=Frame(Header(),new Border{Padding=new Thickness(24,16,24,18),MaxWidth=1490,Child=shell});
@@ -165,12 +223,15 @@ partial class Planner : Window {
             var rack=new UniformGrid{Rows=5,Columns=1,HorizontalAlignment=side==0?HorizontalAlignment.Left:HorizontalAlignment.Right,Margin=new Thickness(11,10,11,10)};
             for(int j=0;j<5;j++){
                 int pos=GearDisplayOrder[side*5+j];var g=b.gear[pos];
-                var slot=B(g==null?(object)T("+",27,Soft):GearPic(g,51),()=>EditGear(pos));
+                var icon=g==null?null:GearPic(g,51);
+                if(icon!=null)icon.BorderThickness=new Thickness(0);
+                var slot=B(icon==null?(object)T("+",27,Soft):icon,()=>EditGear(pos));
                 slot.Tag="gear-slot-"+pos;
                 slot.Width=slot.Height=57;slot.Padding=new Thickness(2);slot.VerticalAlignment=VerticalAlignment.Center;
                 slot.Background=Paint("#141923");slot.Opacity=g==null?.91:1;
-                slot.BorderBrush=Paint(g==null?"#62697A":g.Source(db)!=null&&g.Source(db).gold?Gold:"#AB8AEE");
-                slot.ToolTip=Rules.Slots[pos]+(g==null?"  ·  Выбрать предмет":"\n"+g.name+"\n"+string.Join("\n",g.Lines(db)));
+                slot.BorderBrush=Brushes.Transparent;
+                slot.ToolTip=Rules.Slots[pos]+(g==null?"  ·  Выбрать предмет":"\n"+g.name+"\n"+
+                    (g.IsSteamReference()?g.ReferenceNotice():string.Join("\n",g.Lines(db))));
                 rack.Children.Add(slot);
             }
             stage.Children.Add(rack);
@@ -178,34 +239,56 @@ partial class Planner : Window {
         var hero=Stack(T(h[0]+"  ·  "+b.level,21,Ink,true),T(h[b.trait+2],13,Gold,true));
         foreach(TextBlock text in hero.Children)text.TextAlignment=TextAlignment.Center;
         var name=Flat(Stack(Pic(Avatar(b.hero,b.trait),54,Gold),hero),()=>ChooseHero(true));name.Margin=new Thickness(70,0,70,12);name.VerticalAlignment=VerticalAlignment.Bottom;stage.Children.Add(name);
-        return Box(Frame(Stack(Gap(Split(T("Персонаж",18,Ink,true),Flat("Изменить",()=>ChooseHero(true))),5,8,5,17),
-                Gap(OriginShortcut(),0,12,8,12)),stage,
-            Gap(Flat("Снаряжение     "+b.gear.Count(v=>v!=null)+" / 10      →",()=>{tab=1;ShowMain();}),5,6,6,6)),0);
+        var overview=Stack(Gap(Split(T("Персонаж",18,Ink,true),Flat("Изменить",()=>ChooseHero(true))),5,8,5,12),
+            Gap(OriginShortcut(),0,12,0,12),stage,
+            Flat("Снаряжение     "+b.gear.Count(v=>v!=null)+" / 10      →",()=>{tab=1;ShowMain();}));
+        overview.VerticalAlignment=VerticalAlignment.Top;
+        return overview;
     }
     FrameworkElement GearList(){
         var grid=new UniformGrid{Columns=2};
         for(int j=0;j<10;j++){
             int i=GearDisplayOrder[j];var g=b.gear[i];
+            var coverage=b.gearCoverage==null?null:b.gearCoverage[i];
             var left=g==null?(FrameworkElement)Box(T("+",20,Soft),12):GearPic(g,59);
             var info=Stack(T(Rules.Slots[i],12,Soft),T(g==null?"Выбрать предмет":g.name,15,g==null?Ink:Gold,true),
-                g==null?null:T(string.Join("  ·  ",g.Lines(db).Take(2)),12,Soft));
+                g==null?null:T(g.IsSteamReference()?g.ReferenceNotice():string.Join("  ·  ",g.Lines(db).Take(2)),12,Soft),
+                coverage==null?null:T("Пропуски импорта · "+coverage.Length,12,Gold));
             var btn=Tile(Col(new double[]{0,1},left,Gap(info,0,0,0,10)),()=>EditGear(i));
             btn.MinHeight=94;
-            if(g!=null)btn.ToolTip=string.Join("\n",g.Lines(db));
+            if(g!=null)btn.ToolTip=g.IsSteamReference()?g.ReferenceNotice():string.Join("\n",g.Lines(db));
+            if(coverage!=null)btn.ToolTip=string.Join("\n",coverage.Select(issue=>GearCoverage.Describe(i,issue)).Distinct());
             grid.Children.Add(Gap(btn,0,9,9));
         }
         return Box(Stack(T("Снаряжение",19,Ink,true),Gap(grid,16)));
     }
     static string[] MainStats={"hit","rate","crit","multi","hp","mana","armor","es","evade","fire","cold","light","decay","str","dex","int","critRating"};
     FrameworkElement StatsView(){
-        var s=Rules.Totals(b,db);
-        var p=Stack(Split(T(tab==5?"Итоги":"Характеристики",17,Ink,true),Flat("База",()=>EditNumbers(b.@base,true,this,Commit))));
-        var dps=Tile(Stack(T("Урон в секунду  ·  оценка",13,"#FFD2A6"),T("≈ "+Format(s["dps"]),26,Gold,true)),Help,true);
+        var damage=DamageCalculator.Evaluate(db,b)[0];var s=damage.Stats;
+        string rulesIssue=BuildRules.CalculationIssue(b);
+        var p=Stack(Split(T(tab==5?"Итоги":"Характеристики",17,Ink,true),
+            rulesIssue==null?Flat("База",()=>EditNumbers(b.@base,true,this,Commit)):null),
+            Gap(Flat("Правила билда · "+BuildRules.Season(BuildRules.Id(b))+(b.rulesAsOf==null?"":" · "+b.rulesAsOf),PatchView),5));
+        var dps=Tile(Stack(T((b.scenario==null?"Расчётный DPS":"Расчётный DPS сценария")+"  ·  "+damage.Status,13,"#FFD2A6"),
+            T(damage.Error==null?"≈ "+Format(s["dps"]):"Нет оценки",26,Gold,true),T("Настройки и расчёт  →",12,Soft)),()=>EditDamage(),true);
         p.Children.Add(Gap(dps,10));
-        if(b.skills[0]!=null&&s.V("flat")==0)p.Children.Add(Gap(B("Задать базовый урон",()=>EditNumbers(b.@base,true,this,Commit))));
+        if(b.scenario!=null){
+            p.Children.Add(Gap(Flat("Боевой сценарий",()=>EditScenario()),5));
+            if(damage.Scenario.MeasuredDps.HasValue)
+                p.Children.Add(Gap(T((b.scenario.measurement.origin==DamageMeasurement.Synthetic?"Синтетический замер: ":"Игровой замер: ")+
+                    Format(damage.Scenario.MeasuredDps.Value)+" DPS",12,Soft),5));
+            if(damage.Scenario.MeasurementIssue!=null)p.Children.Add(Gap(T(damage.Scenario.MeasurementIssue,12,Soft),5));
+        }
+        if(rulesIssue!=null){p.Children.Add(Gap(T(rulesIssue,13,Gold),7));return Box(p,15);}
+        if(damage.Error!=null)p.Children.Add(Gap(T(damage.Error,13,Gold),7));
+        if(tab==0)p.Children.Add(Gap(SurvivalCard(),8));
+        if(b.damage==null&&b.skills[0]!=null&&s.V("flat")==0)p.Children.Add(Gap(B("Задать базовый урон",()=>EditNumbers(b.@base,true,this,Commit))));
         foreach(string k in MainStats.Take(9)){
+            if(b.scenario!=null&&(k=="hit"||k=="rate"||k=="crit"||k=="multi"))continue;
             if(k=="hit"||k=="hp")p.Children.Add(Sub(k=="hp"?"Защита и ресурсы":"Атака"));
-            p.Children.Add(Gap(Split(T(Rules.Names[k],14,Soft),T(Format(s.V(k)),14,k=="hp"?"#FF9394":k=="mana"?"#87BDFD":Ink,true)),0,0,5));
+            bool missingAttack=damage.Error!=null&&(k=="hit"||k=="rate"||k=="crit"||k=="multi");
+            p.Children.Add(Gap(Split(T(DamageStatName(k,damage.CardMode),14,Soft),T(missingAttack?"—":Format(s.V(k)),14,
+                k=="hp"?"#FF9394":k=="mana"?"#87BDFD":Ink,true)),0,0,5));
         }
         p.Children.Add(Sub("Сопротивления"));
         var res=new UniformGrid{Columns=2};
@@ -216,10 +299,27 @@ partial class Planner : Window {
         return tab==2?Stack(ResourceView(s),Gap(Box(p,15))):Stack(Box(p,15),Gap(ResourceView(s)));
     }
     void Help(){
-        Tell("Приближённый DPS = средний удар × частота. В ударе учитываются базовый урон, коэффициент навыка, суммарный бонус урона и средний эффект критов. Для Водоворота учтена двойная частота обычных ударов.\n\nПростые бонусы к жизни, защите, сопротивлениям, урону и скорости учитываются автоматически. Рейтинг крита, атрибуты, условные эффекты, синергии, поддержки, сложные черты героя и защита цели не переводятся автоматически в урон. Учтённые бонусы черт и воспоминаний показаны на их вкладке. Для поправок используйте ручные бонусы. Сопротивления показаны до ограничения.\n\nСправочные данные TLIDB, SS14. Сезонные правила, требования героя и специальные условия крафта проверяйте в игре.\n\nСохранения: "+Storage.FileName);
+        EditDamage();
     }
     void LibraryView(){
         var p=Stack(Split(T("Мои билды",26,Ink,true),B("Создать с нуля",()=>ChooseHero(false),true)));
+        var recovery=lib.Recovery;
+        if(recovery!=null){
+            var details=Stack(T("Восстановление библиотеки",18,Gold,true),
+                Gap(T("Автосохранение идёт в отдельный файл восстановления. Основной файл и резервная копия защищены.",13,Soft),6));
+            if(recovery.rootIssue!=null)details.Children.Add(Gap(T(recovery.rootIssue,13,Gold),6));
+            if(recovery.AccessIssue!=null)details.Children.Add(Gap(T(recovery.AccessIssue,13,Red),6));
+            foreach(var entry in recovery.rejected)
+                details.Children.Add(Gap(T("Запись "+entry.row+" · "+entry.reason,13,Gold),5));
+            if(recovery.rejected.Length==0&&!recovery.Blocked)
+                details.Children.Add(Gap(B("Восстановить основную библиотеку",()=>{
+                    if(!Confirm("Записать доступные билды в основную библиотеку? Исходный файл будет сохранён отдельно."))return;
+                    try{Storage.Restore(lib);LibraryView();}
+                    catch(IOException e){Tell(e.Message);}
+                    catch(UnauthorizedAccessException e){Tell(e.Message);}
+                }),9));
+            p.Children.Add(Gap(Box(details,14),14));
+        }
         if(lib.builds.Count==0)p.Children.Add(Gap(T("Коллекция пуста. Создайте билд или импортируйте JSON.",16,Soft),25));
         foreach(var x in lib.builds){
             var info=Col(new double[]{0,1},Pic(Avatar(x.hero,x.trait),58),Gap(Stack(T(x.name,18,Ink,true),T(x.Hero(db)[0]+"  ·  Ур. "+x.level+"    /    "+(x.skills[0]==null?"Нет навыка":x.skills[0].name),14,Soft)),0,0,0,12));
@@ -239,16 +339,85 @@ partial class Planner : Window {
         string[] names=lib.builds.Select((x,i)=>(i+1)+". "+x.name).ToArray();
         var l=Combo(names,lib.current);var r=Combo(names,lib.current==0?1:0);
         var lines=Stack();
-        Action fill=()=>{
+        var source=Combo(new[]{"Угроза левого билда","Угроза правого билда"});
+        source.Tag="survival-comparison-threat";
+        Action fill=null;
+        var shared=DamageToggle("Общая защита цели для DPS",true,v=>fill());
+        fill=()=>{
             lines.Children.Clear();
-            var a=Rules.Totals(lib.builds[l.SelectedIndex],db);var c=Rules.Totals(lib.builds[r.SelectedIndex],db);
+            if(l.SelectedIndex<0||r.SelectedIndex<0)return;
+            var left=lib.builds[l.SelectedIndex];var right=lib.builds[r.SelectedIndex];
+            bool sameRules=BuildRules.Id(left)==BuildRules.Id(right);
+            bool leftBlocked=BuildRules.CalculationIssue(left)!=null,rightBlocked=BuildRules.CalculationIssue(right)!=null;
+            var budgets=TalentPlan.Evaluate(left,right);
+            lines.Children.Add(Gap(Col(new double[]{1,1,1,.6},T("Очки талантов",14,Soft),
+                T(budgets[0].Spent+" / "+left.talentBudget),T(budgets[1].Spent+" / "+right.talentBudget)),12));
+            int remainingDelta=budgets[1].Remaining-budgets[0].Remaining;
+            lines.Children.Add(Gap(Col(new double[]{1,1,1,.6},T("Остаток очков",14,Soft),
+                T(budgets[0].Remaining.ToString()),T(budgets[1].Remaining.ToString()),
+                T(sameRules?(remainingDelta>0?"+":"")+remainingDelta:"—")),12));
+            lines.Children.Add(Gap(Col(new double[]{1,1,1,.6},T("Правила",14,Soft),
+                T(BuildRules.Season(BuildRules.Id(left))),T(BuildRules.Season(BuildRules.Id(right)))),12));
+            var scenario=source.SelectedIndex==0?left:right;
+            var threat=scenario.survival==null?SurvivalCalculator.DefaultThreat:scenario.survival.threat;
+            lines.Children.Add(Gap(T("Общая угроза  ·  "+scenario.name+"  ·  ур. "+Format(threat.enemyLevel)+
+                "  ·  "+string.Join(" + ",threat.damage.Select((x,i)=>x==0?null:Format(x)+" "+DamageCalculator.Types[i]).Where(x=>x!=null))+
+                (threat.dot?" ед./с":" ед. за удар"),13,Gold),12));
+            AddSurvivalComparison(lines,SurvivalCalculator.Evaluate(db,threat,left,right));
+            var common=shared.IsChecked==true?threat.targetResistance:null;
+            var damage=DamageCalculator.EvaluateAgainst(db,common,left,right);
+            bool hasScenario=left.scenario!=null||right.scenario!=null;
+            string comparisonIssue=DamageComparison.Issue(left,right,damage[0],damage[1],common);
+            if(hasScenario){
+                lines.Children.Add(Gap(T("Боевые сценарии используют свои цели. Галочка общей защиты применяется к обычным профилям DPS.",13,Soft),10));
+                lines.Children.Add(Gap(Col(new double[]{1,1},Gap(ScenarioComparison(left,damage[0],common),0,8),
+                    ScenarioComparison(right,damage[1],common)),6));
+            }
+            if(comparisonIssue!=null)
+                lines.Children.Add(Gap(T((hasScenario?"Условия сценариев несопоставимы или заполнены частично. ":"")+
+                    comparisonIssue+" Показаны отдельные оценки.",13,Gold),12));
+            lines.Children.Add(Gap(Col(new double[]{1,1,1,.6},T("Статус DPS",14,Soft),T(damage[0].Status),T(damage[1].Status)),12));
+            var a=damage[0].Stats;var c=damage[1].Stats;
+            bool cardMode=damage.Any(result=>result.CardMode);
             foreach(string k in new[]{"dps","flat"}.Concat(MainStats)){
+                if(hasScenario&&(k=="flat"||k=="hit"||k=="rate"||k=="crit"||k=="multi"))continue;
                 double delta=c.V(k)-a.V(k);
-                lines.Children.Add(Gap(Col(new double[]{1,1,1,.6},T(Rules.Names[k],14,Soft),T(Format(a.V(k))),T(Format(c.V(k))),T((delta>0?"+":"")+Format(delta),14,delta>0?Green:delta<0?Red:Soft,true)),12));
+                bool derived=k=="dps"||k=="rate"||k=="hit"||k=="flat"||k=="crit"||k=="multi";
+                bool showDelta=sameRules&&!leftBlocked&&!rightBlocked&&(comparisonIssue==null||!derived);
+                var change=T(showDelta?(delta>0?"+":"")+Format(delta):"—",14,
+                    showDelta&&delta>0?Green:showDelta&&delta<0?Red:Soft,true);
+                if(k=="dps")change.Tag="comparison-dps-delta";
+                lines.Children.Add(Gap(Col(new double[]{1,1,1,.6},T(DamageStatName(k,cardMode),14,Soft),
+                    T(leftBlocked||derived&&damage[0].Error!=null?"—":Format(a.V(k))),
+                    T(rightBlocked||derived&&damage[1].Error!=null?"—":Format(c.V(k))),change),12));
             }
         };
-        l.SelectionChanged+=(s,e)=>fill();r.SelectionChanged+=(s,e)=>fill();fill();
-        Page(Stack(T("Сравнение",26,Ink,true),Gap(Box(Stack(Col(new double[]{1,1,1,.6},T("Показатель"),Gap(l,0,12),Gap(r,0,12),T("Разница")),lines)),20)));
+        l.SelectionChanged+=(s,e)=>fill();r.SelectionChanged+=(s,e)=>fill();source.SelectionChanged+=(s,e)=>fill();fill();
+        Page(Stack(T("Сравнение",26,Ink,true),Gap(Box(Stack(Col(new double[]{1,1,1,.6},T("Показатель"),Gap(l,0,12),Gap(r,0,12),T("Разница")),
+            Gap(Col(new double[]{1,1},Gap(source,0,10),shared)),lines)),20)));
+    }
+    FrameworkElement ScenarioComparison(Build build,DamageReport report,double[] common){
+        var panel=Stack(T(build.name,14,Ink,true));
+        if(build.scenario!=null){
+            panel.Children.Add(Gap(ScenarioTarget(build.scenario),4));
+            foreach(var source in report.Scenario.Sources){
+                var stats=source.Damage==null?null:source.Damage.Stats;
+                string text=stats==null?"Пропуск":Format(stats["dps"])+" DPS · "+
+                    Format(stats["rate"])+"/с · "+Format(stats["hit"])+" за действие";
+                panel.Children.Add(Gap(T(source.Title+" · "+text,12,Soft),4));
+            }
+        }else if(build.damage!=null){
+            var profile=common==null?build.damage.resistance:common.Select(value=>(double?)value).ToArray();
+            panel.Children.Add(Gap(T((common==null?"Защита профиля":"Общая защита цели")+" · "+
+                string.Join(" · ",profile.Select((value,i)=>DamageCalculator.Types[i]+" "+
+                    (value.HasValue?Format(value.Value)+"%":"?"))),12,Soft),4));
+        }else panel.Children.Add(Gap(T("Сводная оценка без модели цели.",12,Soft),4));
+        return Box(panel,12);
+    }
+    static string DamageStatName(string key,bool cardMode){
+        if(cardMode&&key=="hit")return "Средний урон за действие";
+        if(cardMode&&key=="rate")return "Действий в секунду";
+        return Rules.Names[key];
     }
 
 }

@@ -28,6 +28,7 @@ class Mechanics {
     public bool CanSupport(Skill skill,string id,int slot,Build build,int skillSlot=-1){
         var s=Find(skill.name);var u=Find(id);
         if(s==null||u==null||!u.known||u.category!="support"||u.slot>=0&&u.slot!=slot)return false;
+        if(u.id==DamageSkills.Resonance&&s.id!="Blazing_Bullet")return false;
         if(u.needsDamage&&!s.damage||u.needsHit&&!s.hit)return false;
         var tags=s.tags.Concat(new[]{s.category}).ToArray();
         if(u.all.Any(t=>!tags.Contains(t))||u.any.Length>0&&!u.any.Any(tags.Contains)||u.exclude.Any(tags.Contains)||
@@ -53,26 +54,28 @@ class Mechanics {
         var r=new Reservation();
         foreach(var skill in b.skills.Where(x=>x!=null)){
             var def=Find(skill.name);
-            if(def==null){r.warnings.Add("Нет данных навыка «"+skill.name+"».");continue;}
+            if(def==null){r.UnknownCost("Нет данных навыка «"+skill.name+"».");continue;}
             for(int pos=0;pos<5;pos++){
                 var link=skill.links[pos];
                 if(link==null)continue;
                 if(!CanSupport(skill,link.id,pos,b))r.warnings.Add(skill.name+" — несовместимая или непроверенная поддержка "+link.id);
             }
             if(def.category!="passive")continue;
-            if(def.reserve==null){r.warnings.Add(skill.name+" — резерв неизвестен.");continue;}
+            if(def.reserve==null){r.UnknownCost(skill.name+" — резерв неизвестен.");continue;}
             double fraction=def.reserve.Value/100,normal=totals.V("sealComp"),more=1,cost=1;
             normal+=skill.mods.V("sealComp");
+            int previousWarnings=r.warnings.Count;
             normal+=ReservationModifiers.ForSkill(b,d,def,r.warnings);
+            if(r.warnings.Count>previousWarnings&&r.CostIssue==null)r.CostIssue=r.warnings[previousWarnings];
             bool hp=false,valid=true;
             var linked=new HashSet<string>();
             foreach(var link in skill.links.Where(x=>x!=null)){
                 var sup=Find(link.id);
                 if(sup==null||!link.level.HasValue||!CanSupport(skill,link.id,Array.IndexOf(skill.links,link),b)){
-                    r.warnings.Add(skill.name+" — уточните поддержку и её уровень.");valid=false;continue;
+                    r.UnknownCost(skill.name+" — уточните поддержку и её уровень.");valid=false;continue;
                 }
-                if(sup.cost==null){valid=false;r.warnings.Add(sup.name+" — множитель стоимости неизвестен.");continue;}
-                if(!linked.Add(sup.id)){valid=false;r.warnings.Add(sup.name+" — повторяющаяся поддержка.");continue;}
+                if(sup.cost==null){valid=false;r.UnknownCost(sup.name+" — множитель стоимости неизвестен.");continue;}
+                if(!linked.Add(sup.id)){valid=false;r.UnknownCost(sup.name+" — повторяющаяся поддержка.");continue;}
                 int level=link.level.Value-1;
                 cost*=sup.cost.Value/100;
                 normal+=sup.compensation[level];
@@ -80,7 +83,7 @@ class Mechanics {
                 hp|=sup.convert;
             }
             double denominator=(1+normal/100)*more;
-            if(denominator<=0){r.warnings.Add(skill.name+" — компенсация даёт недопустимый знаменатель.");valid=false;}
+            if(denominator<=0){r.UnknownCost(skill.name+" — компенсация даёт недопустимый знаменатель.");valid=false;}
             if(!valid)continue;
             fraction*=cost/denominator;
             if(hp)r.hp+=fraction;else r.mana+=fraction;
@@ -97,6 +100,11 @@ class Mechanics {
 class Reservation {
     public double hp,mana;
     public List<string> warnings=new List<string>(),lines=new List<string>();
+    internal string CostIssue;
+    internal void UnknownCost(string issue){
+        if(CostIssue==null)CostIssue=issue;
+        warnings.Add(issue);
+    }
     public static int State(double fraction){return fraction>1?2:fraction==1?1:0;}
 }
 }

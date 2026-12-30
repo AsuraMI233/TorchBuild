@@ -11,7 +11,7 @@ partial class Planner {
     static void Link(Skill skill,string id,int level,int pos=0){skill.links[pos]=new SupportLink{id=id,level=level};}
     static void CheckMechanics(Catalog d,Planner plan){
         var m=d.mechanics;
-        Assert(m.definitions.Length==424&&m.definitions.Count(x=>x.category=="support"&&x.known)==155,"mechanics coverage");
+        Assert(m.definitions.Length==425&&m.definitions.Count(x=>x.category=="support"&&x.known)==156,"mechanics coverage");
         Assert(m.definitions.Where(x=>x.category=="passive").All(x=>x.reserve.HasValue),"passive reserves");
         var b=new Build{hero=0,level=1,name="Проверка резерва"};b.profile.str=10;b.profile.dex=5;b.profile.intelligence=20;
         var totals=Rules.Totals(b,d);
@@ -63,16 +63,17 @@ partial class Planner {
         File.WriteAllText(old,legacy);
         var library=Storage.Open(d);
         Assert(library.current==1&&library.builds[0].id=="a"&&library.builds[1].id=="b"&&library.builds[0].notes=="старый","library identity");
-        Assert(library.builds.All(x=>x.baseMode=="legacyManual"&&x.skills.Length==9&&x.version==3),"schema upgrade");
+        Assert(library.builds.All(x=>x.baseMode=="legacyManual"&&x.skills.Length==9&&x.version==6),"schema upgrade");
         var migrated=library.builds[1].skills[0].links[0];
         Assert(migrated.id=="Multistrike"&&migrated.level==null,"preserve unknown level and invalid link");
         Assert(File.ReadAllText(old)==legacy,"old unchanged");
         Assert(Storage.Open(d).builds[1].id=="b","no remigration");
         File.WriteAllText(Storage.FileName,"broken");
-        bool error=false;try{Storage.Open(d);}catch{error=true;}
-        Assert(error&&File.ReadAllText(Storage.FileName)=="broken","corrupt v3 never fallback");
+        var damaged=Storage.Open(d);
+        Assert(damaged.builds.Count==0&&damaged.Recovery.rootIssue.Contains("Корневой JSON")&&
+            File.ReadAllText(Storage.FileName)=="broken"&&File.ReadAllText(old)==legacy,"corrupt primary is isolated without falling back to an older schema");
         Storage.Folder=folder;
-        Console.WriteLine("OK v3 migration/current/identity, legacy arithmetic, four slots, reservation boundaries, local/global, conversion, compatibility");
+        Console.WriteLine("OK legacy migration/current/identity, legacy arithmetic, four passive slots, reservation boundaries, local/global, conversion, compatibility");
         plan.SelectBuild(b);plan.UpdateLayout();plan.tab=2;plan.ShowMain();Shot(plan,"24-skills");
         plan.Width=930;plan.Height=625;plan.UpdateLayout();Shot(plan,"24-small");
         plan.Width=1300;plan.Height=820;
@@ -104,6 +105,10 @@ partial class Planner {
         var inputs=Find<TextBox>(plan).ToArray();inputs[0].Text="25";inputs[1].Text="15";inputs[2].Text="10";
         Press(plan,"Сохранить стартовые атрибуты");
         Assert(Storage.Open(d).builds[0].profile.str==25,"base overrides persist");
+        b.ChangeHero(d,0,0,85);
+        plan.tab=0;plan.ShowMain();Shot(plan,"25-overview");
+        plan.Width=900;plan.Height=620;Shot(plan,"25-overview-small");
+        plan.Width=1300;plan.Height=820;
         Console.WriteLine("OK WPF four passives, support levels, memory 44/45, editable starting attributes");
     }
 }

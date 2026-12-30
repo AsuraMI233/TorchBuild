@@ -1,0 +1,8 @@
+case,budget,panel1,panel2,panel3,panel4,spent,remaining,can_add
+empty,115,0,0,0,0,0,115,1
+exact,115,32,40,31,12,115,0,0
+refund,115,32,40,31,11,114,1,1
+migrated,120,60,60,0,0,120,0,0
+over_limit,115,60,60,0,0,120,-5,0
+zero,0,0,0,0,0,0,0,0
+max_i32,0,2147483647,0,0,0,2147483647,-2147483647,0

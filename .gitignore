@@ -11,6 +11,8 @@ builds-*.json
 
 # Generated directories
 dist/
+__pycache__/
+rust/torchbuild-core/target/
 node_modules/
 .next/
 coverage/

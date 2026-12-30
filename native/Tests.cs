@@ -37,7 +37,12 @@ partial class Planner {
             try{fn(w);}catch(Exception e){Console.Error.WriteLine(e);Environment.Exit(1);}
         }));
     }
-    public static int Test(Catalog d){
+    public static int Test(Catalog d,string[] args){
+        string mode=args.Length==0?"managed":args[0];
+        CheckTalentBudgetBackend(mode);
+        CheckDamageBackend(mode);
+        CheckSurvivalBackend(mode);
+        if(mode=="incompatible"||mode=="unavailable")return 0;
         Storage.Folder=Path.GetFullPath(".test/run-"+Guid.NewGuid().ToString("N"));
         Assert(d.unique.Length==339 && d.bases.Length==636,"catalog size");
         CheckHeroData(d);
@@ -51,8 +56,9 @@ partial class Planner {
             Assert(!lines.Any(s=>s.Contains("<div")||s.Contains("</")||s.Contains("data-")),item.name);
             if(item.choices!=null)foreach(var entry in item.choices){
                 int idx=Array.IndexOf(item.lines,entry.Key);
-                foreach(string alternative in entry.Value){
-                    gear.rolls[idx]=Choice.Make(alternative,alternative);
+                foreach(string id in entry.Value){
+                    string alternative=item.ChoiceText(id);
+                    gear.rolls[idx]=Choice.Make(id,alternative);
                     var loaded=Storage.Clone(gear);
                     Assert(loaded.IsValid(d,item.slot)&&loaded.Lines(d).Contains(gear.rolls[idx].Apply(alternative)),item.name+" random");
                 }
@@ -94,7 +100,7 @@ partial class Planner {
         foreach(var h in d.heroes)foreach(var t in h.Skip(2))Portraits.Value.Get("heroes"+t);
         foreach(var a in d.active)plan.Ability(a.name,false);
         foreach(var a in d.passive)plan.Ability(a.name,true);
-        foreach(var a in d.support)Portraits.Value.Get("support"+a.name);
+        foreach(var a in d.support)Portraits.Value.Get(SupportIconKey(a.name));
         Console.WriteLine("OK all portraits and skills");
         plan.Show();Shot(plan,"start");
         var hero=Find<Button>(plan).First(btn=>Find<TextBlock>(btn).Any(t=>t.Text=="Джемма"));
@@ -201,6 +207,23 @@ partial class Planner {
         Console.WriteLine("OK native controls, hero, equipment, talents, skills, JSON, save and restore");
         CheckHeroView(plan,d);
         CheckMechanics(d,plan);
+        CheckTalentPlan(d,plan);
+        CheckBudgetComparison(d,plan,mode);
+        CheckDamageModel(d,plan,mode);
+        CheckSurvivalModel(d,plan,mode);
+        CheckGameData(plan,args.Contains("--game-data"));
+        CheckPactspirits(d,plan,mode);
+        CheckDestinies(d,plan);
+        CheckDamageScenario(d,plan,mode);
+        CheckSteamImport(d,plan,mode);
+        CheckP0(d,plan,mode);
+        CheckPatchCatalog(d,plan,args.Contains("--game-data"));
+        CheckP1(d,plan);
+        CheckAdvisor(d,plan);
+        if(args.Contains("--game-data"))CheckPatchAdaptation(d,plan);
+        CheckUniqueCache(d);
+        CheckPublicBuilds(d);
+        CheckSeasonAdvice();
         plan.Close();
         return 0;
     }

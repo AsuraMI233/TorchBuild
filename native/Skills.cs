@@ -18,9 +18,12 @@ partial class Planner : Window {
     BitmapSource Ability(string name,bool passive){
         return Portraits.Value.Get((passive?"passive":"active")+name);
     }
+    static string SupportIconKey(string name){
+        return name==DamageSkills.ResonanceName?"activeПылающий снаряд":"support"+name;
+    }
     public sealed class SupportArt : System.Windows.Data.IValueConverter {
         public object Convert(object value,Type type,object parameter,CultureInfo culture){
-            string key="support"+value;
+            string key=SupportIconKey(value as string);
             return Portraits.Value.Map.ContainsKey(key)?Portraits.Value.Get(key):null;
         }
         public object ConvertBack(object value,Type type,object parameter,CultureInfo culture){throw new NotSupportedException();}
@@ -102,7 +105,8 @@ partial class Planner : Window {
                     double parsed;
                     if(double.TryParse(factor.Text.Replace(',','.'),NumberStyles.Float,CultureInfo.InvariantCulture,out parsed)&&Rules.Real(parsed)&&parsed>=0)
                         draft.factor=parsed;
-                    draft.links[k]=c.SelectedIndex<=0?null:new SupportLink{id=db.mechanics.Find((string)c.SelectedItem).id,level=1};paint();
+                    var selected=c.SelectedIndex<=0?null:db.mechanics.Find((string)c.SelectedItem);
+                    draft.links[k]=selected==null?null:new SupportLink{id=selected.id,level=selected.id==DamageSkills.Resonance?5:1};paint();
                 };
                 lvSupport.SelectionChanged+=(sender,e)=>{if(draft.links[k]!=null)draft.links[k].level=lvSupport.SelectedIndex==0?(int?)null:lvSupport.SelectedIndex;};
                 p.Children.Add(Gap(Col(new double[]{1,-100},Gap(c,0,8),lvSupport),0,0,7));
@@ -139,27 +143,64 @@ partial class Planner : Window {
     }
     FrameworkElement Talents(){
         var t=b.trees[branch];
-        var bar=new UniformGrid{Columns=3};
-        for(int j=0;j<3;j++){
+        var bar=new UniformGrid{Columns=4};
+        for(int j=0;j<TalentPlan.Slots;j++){
             int k=j;var a=b.trees[k];
-            string text=a.id<0?"Ветка "+(k+1):db.trees[a.id].name+" · "+a.Points();
-            bar.Children.Add(Gap(B(T(text,14,k==branch?Gold:Ink,true),()=>{branch=k;node=0;ShowMain();},false,branch==k),0,7));
+            string text=a.id<0?"Панель "+(k+1):(k+1)+". "+db.trees[a.id].name+" · "+a.Points();
+            var button=B(T(text,13,k==branch?Gold:Ink,true),()=>{branch=k;node=0;ShowMain();},false,branch==k);
+            button.Tag="talent-panel-"+k;
+            button.Padding=new Thickness(7,8,7,8);
+            bar.Children.Add(Gap(button,0,7));
         }
-        var p=Stack(Split(T("Таланты",19,Ink,true),T(b.trees.Sum(a=>a.Points())+" очк.",14,Gold)),Gap(bar,14));
-        var ids=Enumerable.Range(branch==0?0:6,branch==0?6:24).Where(i=>i==t.id||!b.trees.Any(a=>a.id==i)).ToList();
+        var evaluated=TalentPlan.Evaluate(b)[0];
+        int spent=evaluated.Spent,remaining=evaluated.Remaining;
+        var budget=Input(b.talentBudget.ToString(CultureInfo.InvariantCulture),10);
+        budget.Width=82;
+        budget.Tag="talent-budget";
+        var budgetMessage=T("",12,Red);
+        budgetMessage.Visibility=Visibility.Collapsed;
+        Action applyBudget=()=>{
+            int amount;
+            if(!int.TryParse(budget.Text,NumberStyles.None,CultureInfo.InvariantCulture,out amount)||
+                !TalentPlan.TrySetBudget(b,amount)){
+                budgetMessage.Text="Укажите целое число от "+spent+" до "+int.MaxValue+".";
+                budgetMessage.Visibility=Visibility.Visible;
+                return;
+            }
+            Commit();
+        };
+        budget.KeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.Enter){e.Handled=true;applyBudget();}};
+        var limits=Stack(T("Израсходовано / доступно  "+spent+" / "+b.talentBudget+"   ·   Осталось "+remaining,14,Gold,true),
+            Gap(Row(T("Лимит плана",13,Soft),Gap(budget,0,8,0,10),B("Применить",applyBudget)),8),
+            budgetMessage);
+        var p=Stack(T("Таланты",19,Ink,true),Gap(Box(limits,11),10),Gap(bar,14));
+        if(TalentPlan.HasLegacySelection(b))
+            p.Children.Add(Gap(T("Выбор панелей перенесён из старого билда. При замене действуют текущие правила.",12,Gold),7));
+        var ids=TalentPlan.PanelOptions(b,db,branch).ToList();
         var options=Combo(new[]{"Выберите дерево"}.Concat(ids.Select(i=>db.trees[i].name)),ids.IndexOf(t.id)+1);
         options.SelectionChanged+=(s,e)=>{
-            if(t.Points()>0&&!Confirm("Сбросить выбранные таланты этой ветки?")){ShowMain();return;}
+            if(options.SelectedIndex<0)return;
             int id=options.SelectedIndex==0?-1:ids[options.SelectedIndex-1];
-            b.trees[branch]=new Tree{id=id,ranks=id<0?new int[0]:new int[db.trees[id].nodes.Length]};node=0;Commit();
+            if(t.id==id)return;
+            bool clearsSecond=TalentPlan.ClearsSecond(b,branch,id);
+            if(clearsSecond){
+                if(!Confirm("При смене первой панели будут сброшены её таланты и снята вторая панель «"+
+                    db.trees[b.trees[1].id].name+"» вместе с её очками. Продолжить?")){ShowMain();return;}
+            }else if(t.id>=0&&(t.Points()>0||t.major.Any(m=>!string.IsNullOrEmpty(m)))&&
+                !Confirm("Сбросить выбранные таланты этой панели?")){ShowMain();return;}
+            if(TalentPlan.TrySetPanel(b,db,branch,id)){node=0;Commit();}
         };
         p.Children.Add(Gap(Split(options,Flat("Сбросить",()=>{
             if(t.id<0||!Confirm("Снять все очки этой ветки?"))return;
             b.trees[branch]=new Tree{id=t.id,ranks=new int[t.ranks.Length]};node=0;Commit();
         })),13));
-        if(t.id<0){p.Children.Add(Gap(T("Выберите дерево, затем узел. Очки распределяются кнопками «+» и «−».",14,Soft),28));return Box(p);}
+        if(t.id<0){
+            string hint=branch==1&&ids.Count==0&&b.trees[0].id<0?"Сначала выберите первую панель.":
+                "Выберите дерево, затем узел. Очки распределяются кнопками «+» и «−».";
+            p.Children.Add(Gap(T(hint,14,Soft),20));return Box(p);
+        }
         var tree=db.trees[t.id];
-        var graph=new Grid{Height=295,Background=Paint("#11161F")};
+        var graph=new Grid{Height=240,Background=Paint("#11161F")};
         var links=new Canvas();graph.Children.Add(links);
         var grid=new Grid();
         for(int n=0;n<7;n++)grid.ColumnDefinitions.Add(new ColumnDefinition());
@@ -179,23 +220,24 @@ partial class Planner : Window {
             button.Width=49;button.Height=39;button.Padding=new Thickness(2);button.ToolTip=n.desc;
             Grid.SetRow(button,n.y);Grid.SetColumn(button,n.x);grid.Children.Add(button);
         }
-        p.Children.Add(Gap(graph,14));
         var selected=tree.nodes[node];
         Action<int> allocate=delta=>{
-            t.ranks[node]+=delta;
-            if(!t.Valid(db)){t.ranks[node]-=delta;Tell(delta<0?"Снимите очки с зависимых узлов.":"Проверьте порог очков и заполните предыдущий узел.");return;}
-            if(t.Points()<24)t.major[branch==0?1:0]="";
-            if(t.Points()<12)t.major[0]="";
+            if(!TalentPlan.TryAllocate(b,db,branch,node,delta)){
+                Tell(delta<0?"Снимите очки с зависимых узлов.":remaining==0?"Лимит плана исчерпан.":
+                    "Проверьте порог очков и заполните предыдущий узел.");return;
+            }
             Commit();
         };
-        var plus=B("＋",()=>allocate(1),true);plus.IsEnabled=t.ranks[node]<selected.max;
+        var plus=B("＋",()=>allocate(1),true);plus.IsEnabled=evaluated.CanAdd&&t.ranks[node]<selected.max;
         var minus=B("−",()=>allocate(-1));minus.IsEnabled=t.ranks[node]>0;
         var description=Stack(T(selected.desc,15,Ink,true),Gap(T("Для открытия  ·  "+3*selected.x+" очк."+(selected.parent>=0?" и полный предыдущий узел":""),13,Soft),4));
         p.Children.Add(Gap(Split(description,Row(minus,Gap(T(t.ranks[node]+" / "+selected.max),0,10,0,10),plus)),14));
-        var majors=new UniformGrid{Columns=branch==0?2:1};
-        for(int j=0;j<(branch==0?2:1);j++){
-            int k=j,req=branch==0&&k==0?12:24;
-            var names=new[]{"Не выбран"}.Concat(tree.major.Skip(3*k).Take(branch==0?3:4)).ToArray();
+        p.Children.Add(Gap(graph,10));
+        int majorCount=TalentPlan.MajorCount(t.id);
+        var majors=new UniformGrid{Columns=majorCount};
+        for(int j=0;j<majorCount;j++){
+            int k=j,req=TalentPlan.MajorThreshold(t.id,k);
+            var names=new[]{"Не выбран"}.Concat(TalentPlan.MajorOptions(db,t.id,k)).ToArray();
             var select=Combo(names,Math.Max(0,Array.IndexOf(names,t.major[k])));
             select.IsEnabled=t.Points()>=req;
             select.SelectionChanged+=(s,e)=>{t.major[k]=select.SelectedIndex==0?"":(string)select.SelectedItem;Save();};

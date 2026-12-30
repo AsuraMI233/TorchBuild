@@ -1,0 +1,12 @@
+[package]
+name = "tli_talent_budget_v1"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+autotests = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+panic = "unwind"

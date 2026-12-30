@@ -27835,6 +27835,20 @@
       "convert": false
     },
     {
+      "id": "Blazing_Bullet_Dual_Resonance_Noble",
+      "name": "Пылающий снаряд: двойной резонанс",
+      "category": "support",
+      "tags": ["Support"],
+      "source": "https://tlidb.com/en/Blazing_Bullet_Dual_Resonance_Noble",
+      "all": [],
+      "any": [],
+      "exclude": [],
+      "excludeIds": [],
+      "slot": 4,
+      "known": true,
+      "cost": 110
+    },
+    {
       "id": "Precise_Harmony",
       "name": "Смешение: точное",
       "category": "support",

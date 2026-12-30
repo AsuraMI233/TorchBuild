@@ -1,0 +1,440 @@
+{
+  "version": 1,
+  "entities": [
+    {
+      "kind": "skill-stone",
+      "id": "1120",
+      "name": "Хроматические стрелы",
+      "slug": "Chromatic_Shot",
+      "damageRowId": 41,
+      "skillItemId": 7007,
+      "source": "https://tlicompanion.com/api/data/v1/download/skill-stones.json"
+    },
+    {
+      "kind": "weapon-tier",
+      "id": "purple",
+      "name": "Фиолетовое оружие",
+      "source": "https://torchlight.xd.com/ss14pn?lang=en"
+    }
+  ],
+  "snapshots": [
+    {
+      "id": "ss13-2026-07-17",
+      "sha256": "b6104df99b44cfdaeccd49c181588bec5c0ccf0221e35c135ea8f10dd3488b02",
+      "season": "SS13",
+      "previous": null,
+      "effective": "2026-07-17",
+      "coverage": "Частичный снимок. База Хроматических стрел подтверждена на уровнях 1 и 20. Уровни 2–19 неизвестны. Расчёт SS13 недоступен.",
+      "sources": [
+        "https://torchlight.xd.com/ss13pn/?lang=en",
+        "https://torchlight.xd.com/ss14pn?lang=en"
+      ],
+      "facts": [
+        {
+          "id": "afterlight-chromatic-base-1",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "basePhysicalDamage",
+          "level": 1,
+          "condition": null,
+          "source": "https://torchlight.xd.com/ss13pn/?lang=en",
+          "coverage": "Подтверждена база 1-го уровня.",
+          "value": [
+            7,
+            11
+          ]
+        },
+        {
+          "id": "afterlight-chromatic-base-20",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "basePhysicalDamage",
+          "level": 20,
+          "condition": null,
+          "source": "https://torchlight.xd.com/ss13pn/?lang=en",
+          "coverage": "Подтверждена база 20-го уровня.",
+          "value": [
+            529,
+            881
+          ]
+        },
+        {
+          "id": "before-ss14-chromatic-overlap",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "overlapPercent",
+          "level": null,
+          "condition": "Повторные попадания одного применения",
+          "source": "https://torchlight.xd.com/ss14pn?lang=en",
+          "coverage": "Предыдущее значение из дополнения от 14 октября.",
+          "value": 70
+        },
+        {
+          "id": "before-ss14-purple-projectile-affix",
+          "kind": "weapon-tier",
+          "entityId": "purple",
+          "field": "projectileCountBaseAffix",
+          "level": null,
+          "condition": "При наличии строки на фиолетовом оружии",
+          "source": "https://torchlight.xd.com/ss14pn?lang=en",
+          "coverage": "Подтверждено наличие строки до удаления. Значения и конкретные базы неизвестны.",
+          "value": true
+        }
+      ],
+      "changes": []
+    },
+    {
+      "id": "ss14-2026-10-16",
+      "sha256": "f452d2fe0a7057aa9ed0352ea38ac415e12522857a374fd13eeaa6de07749204",
+      "season": "SS14",
+      "previous": "ss13-2026-07-17",
+      "effective": "2026-10-16",
+      "coverage": "Частичный снимок патча. Для Хроматических стрел приведена база уровней 1–20 и коэффициент повторных попаданий. Существующий калькулятор SS14 работает в прежнем объёме. Эти данные не добавляют расчёт Хроматических стрел по карточке.",
+      "sources": [
+        "https://torchlight.xd.com/ss14pn?lang=en",
+        "https://tlicompanion.com/api/data/v1/tables/skill-damage/rows/41",
+        "https://tlicompanion.com/api/data/v1/download/skill-stones.json"
+      ],
+      "facts": [
+        {
+          "id": "ss14-companion-chromatic-base-2",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "basePhysicalDamage",
+          "level": 2,
+          "condition": null,
+          "source": "https://tlicompanion.com/api/data/v1/tables/skill-damage/rows/41",
+          "coverage": "Подтверждённая физическая база в строке 41.",
+          "value": [
+            7,
+            12
+          ]
+        },
+        {
+          "id": "ss14-companion-chromatic-base-3",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "basePhysicalDamage",
+          "level": 3,
+          "condition": null,
+          "source": "https://tlicompanion.com/api/data/v1/tables/skill-damage/rows/41",
+          "coverage": "Подтверждённая физическая база в строке 41.",
+          "value": [
+            9,
+            15
+          ]
+        },
+        {
+          "id": "ss14-companion-chromatic-base-4",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "basePhysicalDamage",
+          "level": 4,
+          "condition": null,
+          "source": "https://tlicompanion.com/api/data/v1/tables/skill-damage/rows/41",
+          "coverage": "Подтверждённая физическая база в строке 41.",
+          "value": [
+            13,
+            22
+          ]
+        },
+        {
+          "id": "ss14-companion-chromatic-base-5",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "basePhysicalDamage",
+          "level": 5,
+          "condition": null,
+          "source": "https://tlicompanion.com/api/data/v1/tables/skill-damage/rows/41",
+          "coverage": "Подтверждённая физическая база в строке 41.",
+          "value": [
+            17,
+            28
+          ]
+        },
+        {
+          "id": "ss14-companion-chromatic-base-6",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "basePhysicalDamage",
+          "level": 6,
+          "condition": null,
+          "source": "https://tlicompanion.com/api/data/v1/tables/skill-damage/rows/41",
+          "coverage": "Подтверждённая физическая база в строке 41.",
+          "value": [
+            20,
+            34
+          ]
+        },
+        {
+          "id": "ss14-companion-chromatic-base-7",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "basePhysicalDamage",
+          "level": 7,
+          "condition": null,
+          "source": "https://tlicompanion.com/api/data/v1/tables/skill-damage/rows/41",
+          "coverage": "Подтверждённая физическая база в строке 41.",
+          "value": [
+            23,
+            39
+          ]
+        },
+        {
+          "id": "ss14-companion-chromatic-base-8",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "basePhysicalDamage",
+          "level": 8,
+          "condition": null,
+          "source": "https://tlicompanion.com/api/data/v1/tables/skill-damage/rows/41",
+          "coverage": "Подтверждённая физическая база в строке 41.",
+          "value": [
+            29,
+            49
+          ]
+        },
+        {
+          "id": "ss14-companion-chromatic-base-9",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "basePhysicalDamage",
+          "level": 9,
+          "condition": null,
+          "source": "https://tlicompanion.com/api/data/v1/tables/skill-damage/rows/41",
+          "coverage": "Подтверждённая физическая база в строке 41.",
+          "value": [
+            38,
+            63
+          ]
+        },
+        {
+          "id": "ss14-companion-chromatic-base-10",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "basePhysicalDamage",
+          "level": 10,
+          "condition": null,
+          "source": "https://tlicompanion.com/api/data/v1/tables/skill-damage/rows/41",
+          "coverage": "Подтверждённая физическая база в строке 41.",
+          "value": [
+            46,
+            77
+          ]
+        },
+        {
+          "id": "ss14-companion-chromatic-base-11",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "basePhysicalDamage",
+          "level": 11,
+          "condition": null,
+          "source": "https://tlicompanion.com/api/data/v1/tables/skill-damage/rows/41",
+          "coverage": "Подтверждённая физическая база в строке 41.",
+          "value": [
+            60,
+            100
+          ]
+        },
+        {
+          "id": "ss14-companion-chromatic-base-12",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "basePhysicalDamage",
+          "level": 12,
+          "condition": null,
+          "source": "https://tlicompanion.com/api/data/v1/tables/skill-damage/rows/41",
+          "coverage": "Подтверждённая физическая база в строке 41.",
+          "value": [
+            70,
+            117
+          ]
+        },
+        {
+          "id": "ss14-companion-chromatic-base-13",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "basePhysicalDamage",
+          "level": 13,
+          "condition": null,
+          "source": "https://tlicompanion.com/api/data/v1/tables/skill-damage/rows/41",
+          "coverage": "Подтверждённая физическая база в строке 41.",
+          "value": [
+            86,
+            143
+          ]
+        },
+        {
+          "id": "ss14-companion-chromatic-base-14",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "basePhysicalDamage",
+          "level": 14,
+          "condition": null,
+          "source": "https://tlicompanion.com/api/data/v1/tables/skill-damage/rows/41",
+          "coverage": "Подтверждённая физическая база в строке 41.",
+          "value": [
+            101,
+            168
+          ]
+        },
+        {
+          "id": "ss14-companion-chromatic-base-15",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "basePhysicalDamage",
+          "level": 15,
+          "condition": null,
+          "source": "https://tlicompanion.com/api/data/v1/tables/skill-damage/rows/41",
+          "coverage": "Подтверждённая физическая база в строке 41.",
+          "value": [
+            120,
+            200
+          ]
+        },
+        {
+          "id": "ss14-companion-chromatic-base-16",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "basePhysicalDamage",
+          "level": 16,
+          "condition": null,
+          "source": "https://tlicompanion.com/api/data/v1/tables/skill-damage/rows/41",
+          "coverage": "Подтверждённая физическая база в строке 41.",
+          "value": [
+            170,
+            283
+          ]
+        },
+        {
+          "id": "ss14-companion-chromatic-base-17",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "basePhysicalDamage",
+          "level": 17,
+          "condition": null,
+          "source": "https://tlicompanion.com/api/data/v1/tables/skill-damage/rows/41",
+          "coverage": "Подтверждённая физическая база в строке 41.",
+          "value": [
+            201,
+            335
+          ]
+        },
+        {
+          "id": "ss14-companion-chromatic-base-18",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "basePhysicalDamage",
+          "level": 18,
+          "condition": null,
+          "source": "https://tlicompanion.com/api/data/v1/tables/skill-damage/rows/41",
+          "coverage": "Подтверждённая физическая база в строке 41.",
+          "value": [
+            278,
+            463
+          ]
+        },
+        {
+          "id": "ss14-companion-chromatic-base-19",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "basePhysicalDamage",
+          "level": 19,
+          "condition": null,
+          "source": "https://tlicompanion.com/api/data/v1/tables/skill-damage/rows/41",
+          "coverage": "Подтверждённая физическая база в строке 41.",
+          "value": [
+            416,
+            694
+          ]
+        }
+      ],
+      "changes": [
+        {
+          "id": "ss14-oct14-chromatic-base-1",
+          "from": "ss13-2026-07-17",
+          "to": "ss14-2026-10-16",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "basePhysicalDamage",
+          "level": 1,
+          "condition": null,
+          "operation": "set",
+          "old": [
+            7,
+            11
+          ],
+          "new": [
+            6,
+            11
+          ],
+          "source": "https://torchlight.xd.com/ss14pn?lang=en",
+          "published": "2026-10-14",
+          "effective": "2026-10-16",
+          "supersedes": "afterlight-chromatic-base-1",
+          "coverage": "База 1-го уровня. Дополнение от 14 октября, подтверждено строкой 41."
+        },
+        {
+          "id": "ss14-oct14-chromatic-base-20",
+          "from": "ss13-2026-07-17",
+          "to": "ss14-2026-10-16",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "basePhysicalDamage",
+          "level": 20,
+          "condition": null,
+          "operation": "set",
+          "old": [
+            529,
+            881
+          ],
+          "new": [
+            498,
+            831
+          ],
+          "source": "https://torchlight.xd.com/ss14pn?lang=en",
+          "published": "2026-10-14",
+          "effective": "2026-10-16",
+          "supersedes": "afterlight-chromatic-base-20",
+          "coverage": "База 20-го уровня. Дополнение от 14 октября, подтверждено строкой 41."
+        },
+        {
+          "id": "ss14-oct14-chromatic-overlap",
+          "from": "ss13-2026-07-17",
+          "to": "ss14-2026-10-16",
+          "kind": "skill-stone",
+          "entityId": "1120",
+          "field": "overlapPercent",
+          "level": null,
+          "condition": "Повторные попадания одного применения",
+          "operation": "set",
+          "old": 70,
+          "new": 80,
+          "source": "https://torchlight.xd.com/ss14pn?lang=en",
+          "published": "2026-10-14",
+          "effective": "2026-10-16",
+          "supersedes": "before-ss14-chromatic-overlap",
+          "coverage": "Коэффициент повторных попаданий. Дополнение от 14 октября."
+        },
+        {
+          "id": "ss14-purple-projectile-affix-removal",
+          "from": "ss13-2026-07-17",
+          "to": "ss14-2026-10-16",
+          "kind": "weapon-tier",
+          "entityId": "purple",
+          "field": "projectileCountBaseAffix",
+          "level": null,
+          "condition": "При наличии строки на фиолетовом оружии",
+          "operation": "remove",
+          "old": true,
+          "new": null,
+          "source": "https://torchlight.xd.com/ss14pn?lang=en",
+          "published": null,
+          "effective": "2026-10-16",
+          "supersedes": "before-ss14-purple-projectile-affix",
+          "coverage": "Подтверждено удаление базового аффикса. Размер прежнего бонуса и дата публикации строки не подтверждены."
+        }
+      ]
+    }
+  ]
+}

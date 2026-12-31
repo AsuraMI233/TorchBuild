@@ -183,6 +183,58 @@ partial class Planner {
     static IEnumerable<Button> AdviceCards(Planner plan){
         return Find<Button>(plan).Where(button=>(button.Tag as string??"").StartsWith("advice-preview-",StringComparison.Ordinal));
     }
+
+    static void CheckRankedComponents(Catalog catalog){
+        var b=ScenarioTestBuild(catalog);b.scenario=null;b.level=80;b.damage.buildBonuses=true;
+        TalentPlan.TrySetPanel(b,catalog,0,0);
+        var options=new AdviceOptions{FreePoints=6,Budget=0};
+        var paths=BuildAdvisor.TalentRoutes(catalog,b,options).ToArray();
+        Assert(paths.Length>0&&paths.All(path=>path.Length<=6&&path[0].Requirement.Contains("Связующий")),
+            "advisor includes affordable linked talent routes");
+        Build copy;Reservation reserve;
+        Assert(BuildAdvisor.Apply(catalog,b,options,paths[0],out copy,out reserve)==null&&copy.trees[0].Points()==paths[0].Length,
+            "route validates every bridge before the target");
+        options.FreePoints=0;
+        Assert(!BuildAdvisor.TalentRoutes(catalog,b,options).Any(),"zero points cannot produce a paid talent route");
+        var weak=Gear.From(catalog.items["Footman_Helmet"]);weak.mods["inc"]=5;
+        var strong=Storage.Clone(weak);strong.mods["inc"]=50;
+        options.GearSlot=0;options.OwnedGear=weak;options.GearAlternatives=new[]{strong};
+        var result=BuildAdvisor.Evaluate(catalog,b,options);
+        Assert(result.Proposals.Length==2&&result.Proposals[0].Steps[0].Item.mods["inc"]==50,
+            "local confirmed gear alternatives rank by modeled gain");
+        options.OwnedGear=null;options.GearAlternatives=null;options.OwnedPact=new PactSelection{id=21220,allocated=1};options.PactSlot=0;
+        Assert(BuildAdvisor.Evaluate(catalog,b,options).Proposals.Any(row=>row.Steps[0].Rule==AdviceStep.PactRule),
+            "confirmed spell pet uses existing combat effects");
+        var spike=CardBuild("Морозный шип",DamageSkills.FrostSpike);
+        spike.damage.weapon=false;spike.damage.damage[0]=new DamageRange{min=100,max=100};
+        spike.damage.ss14.frostbite=0;spike.damage.ss14.hits=0;spike.damage.resistance[2]=0;
+        options.OwnedPact=null;options.OwnedSupport=new SupportLink{id="Steamroll",level=20};options.SupportSlot=0;
+        Assert(BuildAdvisor.Evaluate(catalog,spike,options).Proposals.Any(row=>row.Steps[0].Rule==AdviceStep.SupportRule&&
+            row.Tradeoff.Contains("−20")), "confirmed Frost Spike support shows its speed tradeoff");
+        options.OwnedSupport.level=19;
+        Assert(BuildAdvisor.Evaluate(catalog,spike,options).Proposals.Length==0,"unverified support level does not produce a numerical gain");
+        Console.WriteLine("OK D33.4: owned gear ranking, talent bridges, confirmed support and combat pet");
+    }
+
+    static void CheckAdviceStages(Catalog catalog,Planner plan){
+        for(int stage=0;stage<3;stage++){
+            var source=ScenarioTestBuild(catalog);source.scenario=null;source.level=30+stage*25;
+            source.damage.buildBonuses=true;TalentPlan.TrySetPanel(source,catalog,0,0);
+            plan.SelectBuild(source);plan.UpdateLayout();ClickTag(plan,"nav-advice");
+            Find<ComboBox>(plan).Single(x=>x.Tag as string=="advice-stage").SelectedIndex=stage;
+            Find<ComboBox>(plan).Single(x=>x.Tag as string=="advice-target-stage").SelectedIndex=Math.Min(3,stage+2);
+            ClickTag(plan,"advice-evaluate");
+            Assert(!AdviceCards(plan).Any()&&Find<Button>(plan).Any(button=>
+                button.Content as string=="Примерить сохранённый предмет или поддержку"),"zero resources expose a usable next action");
+            Find<TextBox>(plan).Single(x=>x.Tag as string=="advice-points").Text="1";
+            ClickTag(plan,"advice-evaluate");
+            Assert(AdviceCards(plan).Count()==1,"targets respect one available point");
+            ClickTag(plan,"advice-preview-0");
+            Assert(Find<TextBlock>(plan).Any(text=>text.Text.Contains(" → ")&&text.Text.Contains(AdviceStages[stage].ToUpperInvariant())),
+                "current and target stage are shown on the verified route");
+        }
+        Console.WriteLine("OK D33.5: three progression contexts, target routes and zero-resource next action");
+    }
 }
 }
 #endif

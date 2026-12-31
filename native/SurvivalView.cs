@@ -181,9 +181,11 @@ partial class Planner {
         };
         foreach(var metric in metrics){
             double? left=a.Result==null?null:metric.Value(a.Result),right=c.Result==null?null:metric.Value(c.Result);
-            double? delta=right-left;
+            double? delta=a.Unknown.Count==0&&c.Unknown.Count==0?right-left:null;
+            var difference=T(delta>0?"+"+SurvivalBoundary(delta):SurvivalBoundary(delta));
+            difference.Tag="survival-comparison-delta";
             lines.Children.Add(Gap(Col(new double[]{1,1,1,.6},T(metric.Key,14,Soft),
-                T(SurvivalBoundary(left)),T(SurvivalBoundary(right)),T(delta>0?"+"+SurvivalBoundary(delta):SurvivalBoundary(delta))),6));
+                T(SurvivalBoundary(left)),T(SurvivalBoundary(right)),difference),6));
         }
         lines.Children.Add(Gap(Col(new double[]{1,1,1,.6},T("Стресс-тест",14,Soft),T(StressValue(a)),T(StressValue(c))),6));
         var unknown=a.Unknown.Concat(c.Unknown).Distinct().ToArray();

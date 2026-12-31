@@ -184,8 +184,12 @@ class Build {
     public DamageProfile damage;
     public bool summaryExplicit;
     public DamageScenario scenario;
+    public ManaReserveMeasurement manaMeasurement;
+    public PassiveCoverageIssue[] passiveCoverage;
+    public string[] steamBaseline;
     public SurvivalProfile survival;
     public string rulesSnapshotId,rulesSourceBuildId,rulesAsOf;
+    public string variantRootId;
     public PactSelection[] pacts;
     public HeroBaseProfile profile=new HeroBaseProfile();
     public HeroPlan progress=new HeroPlan();
@@ -225,6 +229,11 @@ class Build {
         if(progress==null||!progress.Valid(this,d)||damage!=null&&!damage.Valid()||survival!=null&&!survival.Valid())return false;
         if(!Pactspirits.Valid(pacts,d.pactspirits))return false;
         if(scenario!=null&&!scenario.Valid())return false;
+        if(manaMeasurement!=null&&!manaMeasurement.Valid())return false;
+        if(!PassiveCoverage.Valid(passiveCoverage))return false;
+        if(variantRootId!=null&&(!Rules.Text(variantRootId,120)||variantRootId==id))return false;
+        if(steamBaseline!=null&&(steamBaseline.Length!=SteamReimport.Sections.Length||
+            steamBaseline.Any(hash=>hash!=null&&!UniqueCatalog.ValidHash(hash))))return false;
         for(int i=0;i<gear.Length;i++)if(gear[i]!=null&&!gear[i].IsValid(d,i))return false;
         if(gear[4]!=null&&gear[4].IsTwoHanded(d)&&gear[9]!=null)return false;
         for(int i=0;i<skills.Length;i++){
@@ -242,6 +251,7 @@ class Library {
     internal LibraryRecovery Recovery;
 }
 static partial class Storage {
+    internal const int SeparateBuildBytes=2000000;
     public static readonly JavaScriptSerializer Json=new JavaScriptSerializer{MaxJsonLength=32000000,RecursionLimit=48};
     public static string Folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TorchBuild","Native");
     public static string FileName {get{return Path.Combine(Folder,"builds-v6.json");}}
@@ -265,11 +275,29 @@ static partial class Storage {
     }
     internal static Build Import(string path,Catalog d,out Build repaired,bool offerRepair=true){
         repaired=null;
-        if(new FileInfo(path).Length>2000000)throw new InvalidDataException();
-        var b=BuildMigration.UpgradeBuild(Json.DeserializeObject(File.ReadAllText(path)),d,out repaired,offerRepair);
+        string json;
+        using(var file=File.OpenRead(path)){
+            if(file.Length>SeparateBuildBytes)throw new InvalidDataException("Предел файла билда — 2 000 000 байт.");
+            var bytes=new byte[(int)file.Length];
+            int offset=0;
+            while(offset<bytes.Length){
+                int read=file.Read(bytes,offset,bytes.Length-offset);
+                if(read==0)throw new InvalidDataException("Файл билда прочитан не полностью.");
+                offset+=read;
+            }
+            if(file.ReadByte()!=-1)throw new InvalidDataException("Размер файла билда изменился при чтении.");
+            using(var reader=new StreamReader(new MemoryStream(bytes)))json=reader.ReadToEnd();
+        }
+        var b=BuildMigration.UpgradeBuild(Json.DeserializeObject(json),d,out repaired,offerRepair);
         if(b==null||!b.Check(d))throw new InvalidDataException();
         b.id=Guid.NewGuid().ToString("N");
         return b;
+    }
+    internal static void ExportBuild(string path,Build build){
+        string json=Json.Serialize(build);
+        if(System.Text.Encoding.UTF8.GetByteCount(json)>SeparateBuildBytes)
+            throw new InvalidDataException("Предел файла билда — 2 000 000 байт.");
+        WriteLibrary(path,json,null);
     }
 }
 static class Rules {

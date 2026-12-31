@@ -26,6 +26,52 @@ partial class Planner {
         return b;
     }
 
+    static void CheckDamageReportView(Catalog catalog,Planner plan){
+        var fixture=ScenarioTestBuild(catalog);
+        fixture.scenario.measurement=fixture.scenario.Capture(fixture,2500,20,DamageMeasurement.Synthetic,DamageMeasurement.ModeledHits);
+        Action overview=()=>{plan.SelectBuild(fixture);plan.UpdateLayout();};
+        overview();
+        string before=File.ReadAllText(Storage.FileName);
+        DamageBackend.Evaluate(new DamageHit[0]);
+        ClickTag(plan,"dps-open-report");
+        Assert(DamageBackend.LastNativeBatchSize==0&&Find<TextBlock>(plan).Any(text=>text.Text.StartsWith("≈ 140 DPS"))&&
+            Find<TextBlock>(plan).Any(text=>text.Text.Contains("test-target · ур. 90 · 20 с"))&&
+            Find<TextBlock>(plan).Any(text=>text.Text=="Два заданных прямых попадания"),"overview opens the already evaluated report with scenario context");
+        var contributions=Find<TextBlock>(plan).Where(text=>text.Tag as string=="dps-source-contribution").ToArray();
+        Assert(contributions.Length==2&&contributions[0].Text.EndsWith("120 DPS")&&contributions[1].Text.EndsWith("20 DPS")&&
+            Find<TextBlock>(plan).Any(text=>text.Text.Contains("125 DPS"))&&
+            Find<TextBlock>(plan).Single(text=>text.Tag as string=="scenario-deviation").Text.EndsWith("+12%")&&
+            !Find<TextBox>(plan).Any(),"report shows native contributions and a comparable synthetic measurement without editors");
+        ClickTag(plan,"dps-report-back");
+        ClickTag(plan,"dps-explain");
+        Assert(Find<TextBlock>(plan).Any(text=>text.Text=="Подробный расчёт DPS")&&File.ReadAllText(Storage.FileName)==before,
+            "both overview routes and back leave the library byte-identical");
+        ClickTag(plan,"dps-report-settings");
+        Assert(Find<TextBox>(plan).Any(control=>control.Tag as string=="dps-res-0"),"settings remain available by a separate action");
+
+        fixture.scenario.measurement=fixture.scenario.Capture(fixture,2500,20,DamageMeasurement.Game,DamageMeasurement.UnknownScope);
+        overview();ClickTag(plan,"dps-open-report");
+        Assert(!Find<TextBlock>(plan).Any(text=>text.Tag as string=="scenario-deviation")&&
+            Find<TextBlock>(plan).Any(text=>text.Text.Contains("Состав урона замера неизвестен")),"unknown measurement scope gets a reason and no percentage");
+        fixture.rulesSnapshotId=BuildRules.Ss13;
+        fixture.scenario.measurement=fixture.scenario.Capture(fixture,2500,20,DamageMeasurement.Game,DamageMeasurement.ModeledHits);
+        fixture.rulesSnapshotId=null;
+        overview();ClickTag(plan,"dps-open-report");
+        Assert(!Find<TextBlock>(plan).Any(text=>text.Tag as string=="scenario-deviation")&&
+            Find<TextBlock>(plan).Any(text=>text.Text.Contains("снимок SS13 отличается")),"foreign rules get a reason and no percentage");
+        fixture.scenario=null;overview();ClickTag(plan,"dps-open-report");
+        Assert(Find<TextBlock>(plan).Any(text=>text.Text.StartsWith("Ручной профиль DPS"))&&
+            Find<TextBlock>(plan).Any(text=>text.Text.Contains("Защита цели из профиля")),"single-source detailed profile has target resistance context");
+        fixture.damage=null;fixture.@base["flat"]=100;
+        overview();ClickTag(plan,"dps-open-report");
+        Assert(Find<TextBlock>(plan).Any(text=>text.Text.Contains("Сводная оценка объединяет урон")),"legacy summary explains why there is no breakdown by type");
+        fixture.skills[0]=null;
+        overview();ClickTag(plan,"dps-open-report");
+        Assert(Find<TextBlock>(plan).Any(text=>text.Text.Contains("Нет рассчитанных попаданий для разбивки")),"empty build explains the missing packets");
+        ClickTag(plan,"dps-report-back");
+        Console.WriteLine("OK D33.1: read-only DPS report, scenario sources, target, compared and uncomparable measurements, legacy/empty and return");
+    }
+
     static void CheckDamageScenario(Catalog d,Planner plan,string mode){
         var b=ScenarioTestBuild(d);
         b.scenario.sources[1].profile.speed=500;
@@ -145,6 +191,8 @@ partial class Planner {
         imported.scenario.target="other-target";
         plan.SelectBuild(imported);
         plan.CompareView();plan.UpdateLayout();
+        Find<CheckBox>(plan).Single(c=>c.Content is TextBlock&&
+            ((TextBlock)c.Content).Text=="Общая защита цели для DPS").IsChecked=true;
         Assert(Find<CheckBox>(plan).Single(c=>c.Content is TextBlock&&
             ((TextBlock)c.Content).Text=="Общая защита цели для DPS").IsChecked==true&&
             Find<TextBlock>(plan).Single(x=>x.Tag as string=="comparison-dps-delta").Text=="—"&&

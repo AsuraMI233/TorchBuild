@@ -52,7 +52,11 @@ class Mechanics {
     }
     public Reservation CalculateReservation(Build b,Catalog d,Stats totals){
         var r=new Reservation();
-        foreach(var skill in b.skills.Where(x=>x!=null)){
+        if(b.passiveCoverage!=null)
+            foreach(var issue in b.passiveCoverage)r.UnknownCost(issue.Describe());
+        for(int slot=0;slot<b.skills.Length;slot++){
+            var skill=b.skills[slot];
+            if(skill==null)continue;
             var def=Find(skill.name);
             if(def==null){r.UnknownCost("Нет данных навыка «"+skill.name+"».");continue;}
             for(int pos=0;pos<5;pos++){
@@ -86,13 +90,15 @@ class Mechanics {
             if(denominator<=0){r.UnknownCost(skill.name+" — компенсация даёт недопустимый знаменатель.");valid=false;}
             if(!valid)continue;
             fraction*=cost/denominator;
-            if(hp)r.hp+=fraction;else r.mana+=fraction;
+            if(hp)r.hp+=fraction;
+            else{r.mana+=fraction;r.manaFractions[slot]=fraction;}
             r.lines.Add(skill.name+" — "+(hp?"жизнь ":"мана ")+(fraction*100).ToString("0.####")+"%");
         }
         var profile=GetProfile(b,d);
         if(b.baseMode=="automatic"&&((b.profile.str??profile.str)==null||(b.profile.dex??profile.dex)==null||
             (b.profile.intelligence??profile.intelligence)==null))
             r.warnings.Add("Стартовые атрибуты героя не подтверждены. HP/MP учитывают известную часть базы.");
+        if(b.manaMeasurement!=null&&b.manaMeasurement.Matches(b,d,totals,r))r.MeasuredMana=b.manaMeasurement;
         return r;
     }
 }
@@ -100,6 +106,8 @@ class Mechanics {
 class Reservation {
     public double hp,mana;
     public List<string> warnings=new List<string>(),lines=new List<string>();
+    internal readonly double?[] manaFractions=new double?[9];
+    internal ManaReserveMeasurement MeasuredMana;
     internal string CostIssue;
     internal void UnknownCost(string issue){
         if(CostIssue==null)CostIssue=issue;

@@ -159,22 +159,35 @@ partial class Planner {
         panel.Children.Add(Gap(ScenarioTarget(scenario),6));
         if(scenario.measurement!=null){
             string label=scenario.measurement.origin==DamageMeasurement.Synthetic?"Синтетический замер":"Игровой замер (ручной ввод)";
+            string scope=scenario.measurement.scope==DamageMeasurement.ModeledHits?"состав задан как рассчитанные попадания":"охват неизвестен";
             panel.Children.Add(Gap(T(label+" · "+scenario.measurement.date.Substring(0,10)+" · "+
                 Format(scenario.measurement.damage)+" урона за "+Format(scenario.measurement.duration)+" с · "+
-                Format(report.Scenario.MeasuredDps.Value)+" DPS",14,Ink),6));
+                Format(report.Scenario.MeasuredDps.Value)+" DPS · "+scope,14,Ink),6));
             if(report.Scenario.Deviation.HasValue){
                 double deviation=report.Scenario.Deviation.Value;
                 var line=T("Отклонение для сопоставимого снимка: "+(deviation>0?"+":"")+Format(deviation)+"%",14,Gold);
                 line.Tag="scenario-deviation";
                 panel.Children.Add(line);
             }else if(report.Scenario.MeasurementIssue!=null)panel.Children.Add(T(report.Scenario.MeasurementIssue,13,Soft));
-        }
+        }else panel.Children.Add(Gap(T("Замера для сравнения нет.",12,Soft),6));
         if(report.Error!=null)return Box(panel,14);
         foreach(string limit in report.Limitations)panel.Children.Add(Gap(T(limit,12,Soft),6));
         if(report.Unknown.Count>0)panel.Children.Add(Gap(T(string.Join("\n",report.Unknown.Distinct()),12,Soft),6));
+        if(report.Packets.Count==0)panel.Children.Add(Gap(T("Нет рассчитанных попаданий для разбивки.",12,Soft),6));
+        else{
+            panel.Children.Add(Gap(T("Вклад источников в итоговый DPS",14,Ink,true),10));
+            foreach(var source in report.Scenario.Sources.Where(row=>row.Damage!=null)){
+                var contribution=T(source.Title+" · "+Format(source.Damage.Stats["dps"])+" DPS",13,Soft);
+                contribution.Tag="dps-source-contribution";
+                panel.Children.Add(contribution);
+            }
+        }
+        foreach(string trace in report.Trace.Distinct())panel.Children.Add(Gap(T(trace,12,Soft),6));
         foreach(var source in report.Scenario.Sources){
             var text=source.Damage==null?source.Title+" · пропуск":source.Title;
             panel.Children.Add(Gap(T(text,15,Ink,true),10));
+            string amount=source.Amount.HasValue?Format(source.Amount.Value)+(source.Mode==DamageSource.Rotation?"%":"/с"):"не задано";
+            panel.Children.Add(T((source.Mode==DamageSource.Rotation?"Доля ротации: ":"Фактические срабатывания: ")+amount,12,Soft));
             if(source.Damage!=null)panel.Children.Add(Gap(DamageTrace(source.Damage,false),4));
             else panel.Children.Add(T(source.Missing,12,Soft));
         }
@@ -182,13 +195,16 @@ partial class Planner {
     }
 
     FrameworkElement ScenarioTarget(DamageScenario scenario){
-        var groups=DamageCalculator.Types.Take(5).Select((type,i)=>type+" "+(scenario.resistance[i].HasValue?
-            Format(scenario.resistance[i].Value)+"%":"?"));
         return Stack(T(scenario.season+" · "+(scenario.target==""?"цель не задана":scenario.target)+
             " · ур. "+(scenario.targetLevel.HasValue?scenario.targetLevel.ToString():"?")+" · "+Format(scenario.duration)+" с",13,Ink),
-            T(string.Join(" · ",groups),12,Soft),
+            T(DamageTargetResistance(scenario.resistance),12,Soft),
             T((scenario.conditions.Length==0?"Условия не заданы":scenario.conditions)+
                 (scenario.conditionsConfirmed?"":" · условия не подтверждены"),12,Soft));
+    }
+
+    static string DamageTargetResistance(double?[] resistance){
+        return string.Join(" · ",DamageCalculator.Types.Take(5).Select((type,i)=>type+" "+
+            (resistance[i].HasValue?Format(resistance[i].Value)+"%":"?")));
     }
 }
 }

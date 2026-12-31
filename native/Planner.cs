@@ -100,7 +100,7 @@ partial class Planner : Window {
         foreach(var c in Path.GetInvalidFileNameChars())filename=filename.Replace(c,'-');
         var dialog=new SaveFileDialog{Title="Экспорт билда",FileName=filename.Trim().TrimEnd('.')+".json",Filter="Билд TorchBuild|*.json",DefaultExt=".json"};
         if(dialog.ShowDialog(this)!=true)return;
-        try{File.WriteAllText(dialog.FileName,Storage.Json.Serialize(b));}catch(Exception e){Tell(e.Message);}
+        try{Storage.ExportBuild(dialog.FileName,b);}catch(Exception e){Tell(e.Message);}
     }
     void Copy(){
         var copy=Storage.Clone(b);copy.id=Guid.NewGuid().ToString("N");copy.name=b.name.Substring(0,Math.Min(95,b.name.Length))+" · копия";SelectBuild(copy);
@@ -196,6 +196,10 @@ partial class Planner : Window {
         advice.Tag="nav-advice";
         advice.Padding=new Thickness(11,8,11,8);
         tabs.Children.Add(Gap(advice,0,5));
+        var variant=Flat("Примерка и варианты",ShowVariants);variant.Tag="nav-variants";
+        tabs.Children.Add(Gap(variant,0,5));
+        var exchange=Flat("Обмен и поиск вещей",ShowExchange);exchange.Tag="nav-exchange";
+        tabs.Children.Add(Gap(exchange,0,5));
         if(tab==5){
             var shell=Frame(Stack(title,Gap(tabs,9,0,13)),HeroView());
             Content=Frame(Header(),new Border{Padding=new Thickness(24,16,24,18),MaxWidth=1490,Child=shell});
@@ -270,7 +274,9 @@ partial class Planner : Window {
             rulesIssue==null?Flat("База",()=>EditNumbers(b.@base,true,this,Commit)):null),
             Gap(Flat("Правила билда · "+BuildRules.Season(BuildRules.Id(b))+(b.rulesAsOf==null?"":" · "+b.rulesAsOf),PatchView),5));
         var dps=Tile(Stack(T((b.scenario==null?"Расчётный DPS":"Расчётный DPS сценария")+"  ·  "+damage.Status,13,"#FFD2A6"),
-            T(damage.Error==null?"≈ "+Format(s["dps"]):"Нет оценки",26,Gold,true),T("Настройки и расчёт  →",12,Soft)),()=>EditDamage(),true);
+            T(damage.Error==null?"≈ "+Format(s["dps"]):"Нет оценки",26,Gold,true),T("Подробности расчёта  →",12,Soft)),
+            ()=>ShowDamageReport(damage),true);
+        dps.Tag="dps-open-report";
         p.Children.Add(Gap(dps,10));
         if(b.scenario!=null){
             p.Children.Add(Gap(Flat("Боевой сценарий",()=>EditScenario()),5));
@@ -295,14 +301,13 @@ partial class Planner : Window {
         foreach(string k in MainStats.Skip(9).Take(4))res.Children.Add(Gap(T(Rules.Names[k].Split(',')[0]+"  "+Format(s.V(k))+"%",13,Gold,true),0,0,5));
         p.Children.Add(res);
         p.Children.Add(Gap(T("СИЛ  "+Format(s.V("str"))+"     ПРВ  "+Format(s.V("dex"))+"     ИНТ  "+Format(s.V("int")),13,Soft),12));
-        p.Children.Add(Gap(Flat("Как считается урон?",Help)));
+        var explain=Flat("Как считается урон?",()=>ShowDamageReport(damage));explain.Tag="dps-explain";
+        p.Children.Add(Gap(explain));
         return tab==2?Stack(ResourceView(s),Gap(Box(p,15))):Stack(Box(p,15),Gap(ResourceView(s)));
-    }
-    void Help(){
-        EditDamage();
     }
     void LibraryView(){
         var p=Stack(Split(T("Мои билды",26,Ink,true),B("Создать с нуля",()=>ChooseHero(false),true)));
+        p.Children.Add(Gap(Flat("Обмен и поиск вещей",ShowExchange),6));
         var recovery=lib.Recovery;
         if(recovery!=null){
             var details=Stack(T("Восстановление библиотеки",18,Gold,true),
@@ -331,22 +336,34 @@ partial class Planner : Window {
         }
         Page(p);
     }
+    string compareLeft,compareRight;
+    int compareThreat;
+    bool compareShared=true;
     void CompareView(){
         if(lib.builds.Count<2){
             Page(Stack(T("Сравнение",26,Ink,true),Gap(T("Нужно два билда. Создайте ещё один или скопируйте текущий.",15,Soft),20),
-                Gap(B(b==null?"Выбрать героя":"Создать копию",()=>{if(b==null)ChooseHero(false);else Copy();},true),20)));return;
+                Gap(B(b==null?"Выбрать героя":"Создать копию",()=>{
+                    if(b==null){ChooseHero(false);return;}
+                    string original=b.id;Copy();compareLeft=original;compareRight=b.id;CompareView();
+                },true),20)));return;
         }
         string[] names=lib.builds.Select((x,i)=>(i+1)+". "+x.name).ToArray();
-        var l=Combo(names,lib.current);var r=Combo(names,lib.current==0?1:0);
+        int leftIndex=lib.builds.FindIndex(build=>build.id==compareLeft);
+        if(leftIndex<0)leftIndex=lib.current;
+        int rightIndex=lib.builds.FindIndex(build=>build.id==compareRight);
+        if(rightIndex<0||rightIndex==leftIndex)rightIndex=leftIndex==0?1:0;
+        var l=Combo(names,leftIndex);l.Tag="comparison-left";
+        var r=Combo(names,rightIndex);r.Tag="comparison-right";
         var lines=Stack();
-        var source=Combo(new[]{"Угроза левого билда","Угроза правого билда"});
+        var source=Combo(new[]{"Угроза левого билда","Угроза правого билда"},compareThreat);
         source.Tag="survival-comparison-threat";
         Action fill=null;
-        var shared=DamageToggle("Общая защита цели для DPS",true,v=>fill());
+        var shared=DamageToggle("Общая защита цели для DPS",compareShared,v=>{compareShared=v;fill();});
         fill=()=>{
             lines.Children.Clear();
             if(l.SelectedIndex<0||r.SelectedIndex<0)return;
             var left=lib.builds[l.SelectedIndex];var right=lib.builds[r.SelectedIndex];
+            if(left==right){lines.Children.Add(T("Выберите два разных билда.",14,Gold));return;}
             bool sameRules=BuildRules.Id(left)==BuildRules.Id(right);
             bool leftBlocked=BuildRules.CalculationIssue(left)!=null,rightBlocked=BuildRules.CalculationIssue(right)!=null;
             var budgets=TalentPlan.Evaluate(left,right);
@@ -392,7 +409,14 @@ partial class Planner : Window {
                     T(rightBlocked||derived&&damage[1].Error!=null?"—":Format(c.V(k))),change),12));
             }
         };
-        l.SelectionChanged+=(s,e)=>fill();r.SelectionChanged+=(s,e)=>fill();source.SelectionChanged+=(s,e)=>fill();fill();
+        Action remember=()=>{
+            if(l.SelectedIndex>=0&&r.SelectedIndex>=0&&l.SelectedIndex!=r.SelectedIndex){
+                compareLeft=lib.builds[l.SelectedIndex].id;compareRight=lib.builds[r.SelectedIndex].id;
+            }
+            fill();
+        };
+        l.SelectionChanged+=(s,e)=>remember();r.SelectionChanged+=(s,e)=>remember();
+        source.SelectionChanged+=(s,e)=>{compareThreat=source.SelectedIndex;fill();};fill();
         Page(Stack(T("Сравнение",26,Ink,true),Gap(Box(Stack(Col(new double[]{1,1,1,.6},T("Показатель"),Gap(l,0,12),Gap(r,0,12),T("Разница")),
             Gap(Col(new double[]{1,1},Gap(source,0,10),shared)),lines)),20)));
     }

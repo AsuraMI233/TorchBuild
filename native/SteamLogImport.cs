@@ -13,6 +13,8 @@ sealed class SteamLogSnapshot {
     public DateTime? Stamp;
     public int Hero=-1,Trait,Level;
     public readonly Skill[] Skills=new Skill[9];
+    public readonly List<PassiveCoverageIssue> PassiveGaps=new List<PassiveCoverageIssue>();
+    public readonly SteamCoverage[] Coverage=new SteamCoverage[SteamReimport.Sections.Length];
     public readonly Gear[] Gear=new Gear[10];
     public readonly string[] GearLabels=new string[10];
     public readonly GearCoverageIssue[][] GearCoverage=new GearCoverageIssue[10][];
@@ -38,10 +40,12 @@ sealed class SteamLogSnapshot {
         if(!CanImport)throw new InvalidDataException();
         var result=new Build{hero=Hero,trait=Trait,level=Level,name="Импорт Steam · "+HeroLabel(catalog),
             skills=Storage.Clone(Skills),gear=Storage.Clone(Gear),trees=Storage.Clone(Trees),progress=Storage.Clone(Progress),
+            passiveCoverage=PassiveCoverage.Ordered(PassiveGaps.ToArray()),
             gearCoverage=GearCoverage.Any(slot=>slot!=null)?Storage.Clone(GearCoverage):null,
             pacts=Pacts.Any(choice=>choice!=null)?Storage.Clone(Pacts):null,
             notes=NotesMarker+(Warnings.Count==0?"":"\n"+string.Join("\n",Warnings.Distinct()))};
         if(!result.Check(catalog))throw new InvalidDataException();
+        result.steamBaseline=Coverage.Select((status,section)=>status==SteamCoverage.Supported?SteamReimport.Hash(result,section):null).ToArray();
         if(DamageSkills.Id(catalog,result.skills[0])==DamageSkills.FrostSpike){
             result.damage=DamageSkills.ImportedSpikeProfile(catalog,result);
             if(result.damage==null)result.notes+="\nАвтопрофиль Морозного шипа пропущен: множитель крита из снимка вне допустимого диапазона.";
@@ -225,7 +229,7 @@ static partial class SteamLogImport {
     sealed class ItemRow {
         public string Slot,Id,Level;
         public readonly HashSet<int> Slots=new HashSet<int>();
-        public bool Conflict;
+        public bool Conflict,IdConflict;
     }
 
     sealed class Frame {
@@ -240,7 +244,7 @@ static partial class SteamLogImport {
         readonly List<Frame> frames=new List<Frame>{new Frame{Column=-1,Branch=Branch.Root,Shape=Structure,Fields=new Fields()}};
         readonly List<ItemRow> dressed=new List<ItemRow>(),layout=new List<ItemRow>(),inventory=new List<ItemRow>();
         string hero,level;
-        bool heroConflict,levelConflict,cut;
+        bool heroConflict,levelConflict,cut,dressedSeen,layoutSeen,dressedCut,layoutCut;
         public DateTime? Stamp;
         public bool Truncated {get{return cut||frames[0].Fields.Clipped();}}
 
@@ -250,14 +254,13 @@ static partial class SteamLogImport {
             int end=scalar?valueAt:line.Length;
             while(frames.Count>1&&frames[frames.Count-1].Column>=plus)frames.RemoveAt(frames.Count-1);
             while(plus<end){
-                if(frames.Count>=24){cut=true;return;}
+                if(frames.Count>=24){MarkCut(frames[frames.Count-1]);return;}
                 int next=line.IndexOf('+',plus+1,end-plus-1);
                 if(next<0)next=end;
                 string key=line.Substring(plus+1,next-plus-1).Trim();
                 var parent=frames[frames.Count-1];
                 if(key=="..."&&(parent.Branch!=Branch.Ignore||parent.Fields!=null)){
-                    cut=true;
-                    if(parent.Fields!=null)parent.Fields.Cut=true;
+                    MarkCut(parent);
                 }
                 if(next==end&&scalar){
                     string value=line.Substring(valueAt+2,line.Length-valueAt-3);
@@ -275,6 +278,15 @@ static partial class SteamLogImport {
             }
         }
 
+        void MarkCut(Frame parent){
+            cut=true;
+            if(parent.Fields!=null)parent.Fields.Cut=true;
+            if(parent.Branch==Branch.DressedRows||parent.Branch==Branch.Bag||parent.Branch==Branch.Dressed||parent.Branch==Branch.Item)
+                dressedCut=true;
+            if(parent.Branch==Branch.LayoutRows||parent.Branch==Branch.Layout||parent.Branch==Branch.LayoutEntry||parent.Branch==Branch.Value)
+                layoutCut=true;
+        }
+
         Frame Child(Frame parent,string key){
             var node=new Frame{Branch=Branch.Ignore,Row=parent.Row};
             switch(parent.Branch){
@@ -284,8 +296,8 @@ static partial class SteamLogImport {
                     else if(key=="skillLayout")node.Branch=Branch.Layout;
                     else if(key=="skills")node.Branch=Branch.Inventory;
                     break;
-                case Branch.Bag: if(key=="dressSkillItems")node.Branch=Branch.DressedRows;break;
-                case Branch.Layout: if(key=="slots")node.Branch=Branch.LayoutRows;break;
+                case Branch.Bag: if(key=="dressSkillItems"){node.Branch=Branch.DressedRows;dressedSeen=true;}break;
+                case Branch.Layout: if(key=="slots"){node.Branch=Branch.LayoutRows;layoutSeen=true;}break;
                 case Branch.Inventory: if(key=="skills")node.Branch=Branch.InventoryRows;break;
                 case Branch.DressedRows: AddRow(node,key,dressed,Branch.Dressed);break;
                 case Branch.LayoutRows: AddRow(node,key,layout,Branch.LayoutEntry);break;
@@ -298,7 +310,12 @@ static partial class SteamLogImport {
 
         void AddRow(Frame node,string key,List<ItemRow> rows,Branch branch){
             if(key=="...")return;
-            if(rows.Count>=256){cut=true;return;}
+            if(rows.Count>=256){
+                cut=true;
+                if(rows==dressed)dressedCut=true;
+                if(rows==layout)layoutCut=true;
+                return;
+            }
             node.Branch=branch;
             node.Row=new ItemRow();
             rows.Add(node.Row);
@@ -318,8 +335,10 @@ static partial class SteamLogImport {
                 if(int.TryParse(slot,out parsed)&&parsed>=1&&parsed<=1024)row.Slots.Add(parsed);
                 SetOnce(ref row.Slot,slot,ref row.Conflict);
             }
-            else if((node.Branch==Branch.Item||node.Branch==Branch.InventoryEntry)&&key=="Id"||node.Branch==Branch.Value&&key=="skillId")
-                SetOnce(ref row.Id,text.Length<=101&&ItemId.IsMatch(text)?text:"",ref row.Conflict);
+            else if((node.Branch==Branch.Item||node.Branch==Branch.InventoryEntry)&&key=="Id"||node.Branch==Branch.Value&&key=="skillId"){
+                SetOnce(ref row.Id,text.Length<=101&&ItemId.IsMatch(text)?text:"",ref row.IdConflict);
+                row.Conflict|=row.IdConflict;
+            }
             else if((node.Branch==Branch.Item||node.Branch==Branch.InventoryEntry)&&key=="Level")
                 SetOnce(ref row.Level,Number(text),ref row.Conflict);
         }
@@ -343,23 +362,36 @@ static partial class SteamLogImport {
             if(dressed.Count==0&&layout.Count==0)result.Warnings.Add("В снимке нет данных об активных слотах.");
             else if(dressed.Concat(layout).Any(row=>string.IsNullOrEmpty(row.Slot)))
                 result.Warnings.Add("Есть записи без подтверждённого номера активного слота.");
+            result.Coverage[0]=result.Level>0?SteamCoverage.Supported:SteamCoverage.Missing;
+            int before=result.Warnings.Count;
             ReadSkills(catalog,result);
+            result.Coverage[1]=!(dressedSeen||layoutSeen)?SteamCoverage.Missing:
+                result.Warnings.Count==before&&!result.PassiveGaps.Any()&&
+                (dressedSeen&&!dressedCut&&dressed.All(row=>row.Slots.Count!=0)||
+                 layoutSeen&&!layoutCut&&layout.All(row=>row.Slots.Count!=0))?SteamCoverage.Supported:SteamCoverage.Partial;
             if(result.CanImport)ReadSections(catalog,result,frames[0].Fields,uniques);
             return result;
         }
 
         void ReadSkills(Catalog catalog,SteamLogSnapshot result){
+            bool incomplete=!(dressedSeen&&!dressedCut&&dressed.All(row=>row.Slots.Count!=0))&&
+                !(layoutSeen&&!layoutCut&&layout.All(row=>row.Slots.Count!=0));
             for(int index=0;index<result.Skills.Length;index++){
                 bool active=index<5;
                 int baseSlot=active?index+1:1001+6*(index-5);
                 int rank;
-                var skill=ResolveSkill(catalog,result,baseSlot,active?"active":"passive",active?ids.Value.skills:ids.Value.passives,out rank);
+                var skill=ResolveSkill(catalog,result,baseSlot,active?"active":"passive",active?ids.Value.skills:ids.Value.passives,
+                    index,null,incomplete,out rank);
                 if(skill!=null)result.Skills[index]=new Skill{name=skill.name,level=rank};
                 for(int link=0;link<5;link++){
                     int slot=active?baseSlot*100+link+1:baseSlot+link+1;
-                    var support=ResolveSkill(catalog,result,slot,"support",ids.Value.supports,out rank);
+                    var support=ResolveSkill(catalog,result,slot,"support",ids.Value.supports,index,link,incomplete&&skill!=null,out rank);
                     if(support==null)continue;
-                    if(skill==null)result.Warnings.Add("Слот "+slot+" · поддержка пропущена: основной камень не распознан.");
+                    if(skill==null){
+                        SkillGap(result,slot,index,link,null,"поддержка пропущена: основной камень не распознан.");
+                        if(!active&&!result.PassiveGaps.Any(issue=>issue.slot==index&&!issue.support.HasValue))
+                            SkillGap(result,baseSlot,index,null,null,"есть поддержка без подтверждённого пассивного навыка.");
+                    }
                     else result.Skills[index].links[link]=new SupportLink{id=support.id,level=rank};
                 }
             }
@@ -370,49 +402,68 @@ static partial class SteamLogImport {
                 if(skill==null)continue;
                 for(int link=0;link<skill.links.Length;link++){
                     var support=skill.links[link];
-                    if(support!=null&&!catalog.mechanics.CanSupport(skill,support.id,link,context,index))
-                        result.Warnings.Add("Слот "+(index+1)+", поддержка "+(link+1)+" · "+
+                    if(support!=null&&!catalog.mechanics.CanSupport(skill,support.id,link,context,index)){
+                        int logSlot=index<5?(index+1)*100+link+1:1002+6*(index-5)+link;
+                        var token=dressed.Concat(layout).FirstOrDefault(row=>row.Slots.Contains(logSlot)&&!string.IsNullOrEmpty(row.Id));
+                        SkillGap(result,logSlot,index,link,token==null?null:Number(token.Id.Split('_')[0]),
                             catalog.mechanics.Find(support.id).name+" сохранена по журналу. Проверка тегов её не подтверждает.");
+                    }
                 }
             }
         }
 
         MechanicDef ResolveSkill(Catalog catalog,SteamLogSnapshot result,int slot,string category,
-            Dictionary<string,string> lookup,out int rank){
+            Dictionary<string,string> lookup,int index,int? support,bool incomplete,out int rank){
             rank=0;
             var rows=dressed.Concat(layout).Where(row=>row.Slots.Contains(slot)).ToArray();
-            if(rows.Length==0)return null;
-            string prefix="Слот "+slot+" · ";
+            if(rows.Length==0){
+                if(index>=5&&incomplete)SkillGap(result,slot,index,support,null,"ветка навыков отсутствует или неполна.");
+                return null;
+            }
             var tokens=rows.Select(row=>row.Id).Where(value=>!string.IsNullOrEmpty(value)).Distinct(StringComparer.Ordinal).ToArray();
             if(rows.Any(row=>row.Conflict)||tokens.Length>1){
-                result.Warnings.Add(prefix+"противоречивые записи навыка.");
+                var idsInConflict=tokens.Select(value=>Number(value.Split('_')[0])).Distinct().ToArray();
+                SkillGap(result,slot,index,support,idsInConflict.Length==1&&!rows.Any(row=>row.IdConflict)?idsInConflict[0]:null,
+                    "противоречивые записи навыка.");
                 return null;
             }
             if(tokens.Length==0){
-                result.Warnings.Add(prefix+"ID навыка отсутствует или не подтверждён.");
+                SkillGap(result,slot,index,support,null,"ID навыка отсутствует или не подтверждён.");
                 return null;
             }
             string token=tokens[0],slug;
+            if(token=="0"&&index>=5)return null;
             string id=Number(token.Split('_')[0]);
             var definition=id!=""&&lookup.TryGetValue(id,out slug)?catalog.mechanics.Find(slug):null;
             if(definition==null||definition.category!=category){
-                result.Warnings.Add(prefix+(category=="active"?"неизвестный активный навык":"неизвестный камень")+
-                    (id==""?".":" (ID "+id+")."));
+                SkillGap(result,slot,index,support,id,category=="active"?"неизвестный активный навык.":"неизвестный камень.");
                 return null;
             }
             var records=rows.Concat(inventory.Where(row=>row.Id==token)).Where(row=>row.Id==token).ToArray();
             var levels=records.Where(row=>row.Level!=null).Select(row=>row.Level).Distinct().ToArray();
             if(records.Any(row=>row.Conflict)||levels.Length!=1||!int.TryParse(levels[0],out rank)||rank<1||rank>20){
-                result.Warnings.Add(prefix+"уровень навыка "+definition.name+" отсутствует или не подтверждён (1–20).");
+                SkillGap(result,slot,index,support,id,"уровень навыка "+definition.name+" отсутствует или не подтверждён (1–20).");
                 return null;
             }
             return definition;
+        }
+
+        static void SkillGap(SteamLogSnapshot result,int logSlot,int index,int? support,string id,string reason){
+            result.Warnings.Add("Слот "+logSlot+" · "+reason+(string.IsNullOrEmpty(id)?"":" (ID "+id+")"));
+            if(index>=5)result.PassiveGaps.Add(new PassiveCoverageIssue{slot=index,support=support,
+                id=string.IsNullOrEmpty(id)?null:id,reason=reason});
         }
     }
 
     static string Number(string value){
         int n;
         return int.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out n)?n.ToString(CultureInfo.InvariantCulture):"";
+    }
+
+    internal static int? MarketItemId(Item item){
+        var matches=(item.gold?ids.Value.uniques:ids.Value.bases).Where(pair=>pair.Value==item.id).Take(2).ToArray();
+        int id;
+        return matches.Length==1&&int.TryParse(matches[0].Key,out id)&&id>0?(int?)id:null;
     }
 
     static void SetOnce(ref string field,string value,ref bool conflict){

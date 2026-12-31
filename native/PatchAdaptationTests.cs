@@ -141,6 +141,17 @@ partial class Planner {
             reopened.scenario.measurement.sha256==source.scenario.measurement.sha256&&
             DamageCalculator.Evaluate(d,reopened)[0].Scenario.Deviation==null&&canonicalSource()==original,
             "WPF copy reopens with the chosen date, replacement and the original measurement marked incomparable");
+        ClickTag(plan,"nav-advice");
+        Find<CheckBox>(plan).Single(control=>control.Tag as string=="advice-dated-changes").IsChecked=true;
+        var adviceDate=Find<TextBox>(plan).Single(control=>control.Tag as string=="public-as-of");
+        adviceDate.Text="2026-10-13";plan.UpdateLayout();
+        Assert(!Find<TextBlock>(plan).Any(text=>text.Text.Contains("498–831")),"linked advisor omits unpublished patch values");
+        adviceDate.Text="2026-10-16";plan.UpdateLayout();
+        Assert(Find<TextBlock>(plan).Any(text=>text.Text.Contains("529–881 → 498–831"))&&
+            Find<TextBlock>(plan).Any(text=>text.Text.Contains("70 → 80"))&&
+            !Find<TextBlock>(plan).Any(text=>text.Text.StartsWith("Разница DPS")),"linked advisor uses dated evidence without a historical DPS promise");
+        plan.ShowMain();plan.UpdateLayout();
+        Console.WriteLine("OK D33.6: linked advisor shows only published and effective patch consequences at the selected cut");
         Console.WriteLine("OK D30.4: dates and priority, level bounds, scoped consequences, exact base removal, conditional replacement, historical advisor and WPF save/open");
     }
 }

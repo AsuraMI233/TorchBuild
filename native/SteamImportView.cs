@@ -29,11 +29,17 @@ partial class Planner {
             issue.Text=SaveSteamImport(snapshots[index])??"";
         },true);
         save.Tag="steam-save";save.IsEnabled=false;
+        var repeat=B("Сравнить с текущим билдом",()=>{
+            int index=list.SelectedIndex;
+            if(b!=null&&index>=0&&index<snapshots.Length)ShowSteamReimport(b,snapshots[index],Content);
+        });
+        repeat.Tag="steam-repeat";repeat.IsEnabled=false;
         Action<string> clear=message=>{
             snapshots=new SteamLogSnapshot[0];
             list.ItemsSource=null;
             list.Visibility=Visibility.Collapsed;
             save.IsEnabled=false;
+            repeat.IsEnabled=false;
             details.Content=null;
             issue.Text=message;
         };
@@ -42,6 +48,7 @@ partial class Planner {
             if(index<0||index>=snapshots.Length)return;
             var selected=snapshots[index];
             save.IsEnabled=selected.CanImport;
+            repeat.IsEnabled=selected.CanImport&&b!=null;
             details.Content=SteamSnapshotDetails(selected);
         };
         Button preview=null;
@@ -132,18 +139,23 @@ partial class Planner {
             (liveSource?"Журнал установленной Steam-версии · ":"Выбранный журнал · ")+Path.GetFileName(path);
         issue.Tag="steam-import-status";
         Page(Stack(Split(T("Импорт из Steam",24,Ink,true),Flat("Отмена",ShowMain)),Gap(label,8),
-            Gap(Row(Gap(browse,0,8),Gap(readMode,0,8),Gap(preview,0,8),save),12),Gap(refreshCache,6),Gap(issue,10),Gap(list,8),Gap(details,10)));
+            Gap(Row(Gap(browse,0,8),Gap(readMode,0,8),Gap(preview,0,8),save),12),Gap(Row(Gap(refreshCache,0,8),repeat),6),
+            Gap(issue,10),Gap(list,8),Gap(details,10)));
     }
 
     FrameworkElement SteamSnapshotDetails(SteamLogSnapshot selected){
         var panel=Stack(T(selected.HeroLabel(db),18,Ink,true),
-            Gap(T(selected.Level>0?"Уровень "+selected.Level:"Уровень не подтверждён",13,Soft),5),Sub("Навыки и поддержки"));
+            Gap(T(selected.Level>0?"Уровень "+selected.Level:"Уровень не подтверждён",13,Soft),5),Sub("Покрытие"));
+        for(int i=0;i<SteamReimport.Sections.Length;i++)panel.Children.Add(T(SteamReimport.Sections[i]+" · "+SteamSectionStatus(selected.Coverage[i]),12,Soft));
+        panel.Children.Add(Sub("Навыки и поддержки"));
         for(int i=0;i<selected.Skills.Length;i++){
             var skill=selected.Skills[i];
             if(i==5)panel.Children.Add(Sub("Пассивные навыки"));
             panel.Children.Add(T((i+1)+". "+(skill==null?"Нет подтверждённых данных":skill.name+" · ур. "+skill.level),13));
             if(skill!=null)foreach(var link in skill.links.Where(value=>value!=null))
                 panel.Children.Add(T("    "+db.mechanics.Find(link.id).name+" · ур. "+link.level,12,Soft));
+            foreach(var gap in selected.PassiveGaps.Where(issue=>issue.slot==i))
+                panel.Children.Add(T("    "+gap.Describe(),12,Gold));
         }
         panel.Children.Add(Sub("Экипировка"));
         for(int position=0;position<selected.Gear.Length;position++){
@@ -201,6 +213,44 @@ partial class Planner {
     string SaveSteamImport(SteamLogSnapshot snapshot){
         try{return SaveNewBuild(snapshot.CreateBuild(db));}
         catch(InvalidDataException){return "Этот снимок не прошёл проверку билда.";}
+    }
+
+    static string SteamSectionStatus(SteamCoverage state){
+        return state==SteamCoverage.Supported?"подтверждено":state==SteamCoverage.Partial?"частично":"нет сведений";
+    }
+
+    void ShowSteamReimport(Build source,SteamLogSnapshot snapshot,object back){
+        Build incoming;
+        try{incoming=snapshot.CreateBuild(db);}
+        catch(InvalidDataException){return;}
+        var rows=Stack(T("Повторный импорт Steam",24,Ink,true),
+            Gap(T("Сравните разделы. Выбранные данные сохранятся отдельной копией текущего билда.",13,Soft),6));
+        var issue=T("",13,Gold);
+        var choices=new CheckBox[SteamReimport.Sections.Length];
+        var save=B("Сохранить копию с выбранными разделами",()=>{
+            var candidate=SteamReimport.Merge(source,incoming,choices.Select(choice=>choice.IsChecked==true).ToArray());
+            issue.Text=candidate.Check(db)?SaveNewBuild(candidate)??"": "Выбранные разделы несовместимы друг с другом. Уточните выбор.";
+        },true);
+        save.Tag="steam-repeat-save";
+        bool same=SteamReimport.Matches(source,incoming);
+        if(!same)issue.Text="Специализация или правила различаются. Снимок можно сохранить отдельным билдом из окна импорта.";
+        Action available=()=>save.IsEnabled=same&&choices.Any(choice=>choice!=null&&choice.IsChecked==true);
+        for(int i=0;i<choices.Length;i++){
+            string prior=source.steamBaseline==null?null:source.steamBaseline[i];
+            bool conflict=prior!=null&&prior!=SteamReimport.Hash(source,i);
+            bool complete=snapshot.Coverage[i]==SteamCoverage.Supported;
+            choices[i]=DamageToggle(SteamReimport.Sections[i]+" · "+SteamSectionStatus(snapshot.Coverage[i])+
+                (conflict?" · есть ручные изменения":prior==null?" · нет предыдущего импорта":""),same&&complete&&prior!=null&&!conflict,
+                _=>available());
+            choices[i].Tag="steam-repeat-section-"+i;choices[i].IsEnabled=same&&complete;
+            rows.Children.Add(Gap(Box(Stack(choices[i],Gap(Col(new double[]{1,1},
+                T("Текущий билд: "+SteamReimport.Describe(source,i),12,Soft),
+                T("Новый снимок: "+SteamReimport.Describe(incoming,i),12,Soft)),4)),10),6));
+        }
+        available();
+        var cancel=Flat("Назад",()=>Content=back);cancel.Tag="steam-repeat-back";
+        rows.Children.Add(Gap(issue,7));rows.Children.Add(Gap(Row(Gap(cancel,0,8),save),10));
+        Page(rows);
     }
 }
 }

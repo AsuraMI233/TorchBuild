@@ -10,7 +10,7 @@ using System.Threading;
 [assembly:AssemblyFileVersion(TorchBuild.Program.Version+".0.0")]
 namespace TorchBuild {
 static class Program {
-    internal const string Version="2.17";
+    internal const string Version="2.21";
     [STAThread] static int Main(string[] args){
         bool first;
 #if TEST

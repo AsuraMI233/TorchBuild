@@ -133,6 +133,8 @@ static class DamageSkills {
         if(p.skillId==FrostSpike){
             int bonus=p.frostbite>=60?1:0;
             if(!p.frostbite.HasValue)report.Unknown.Add("Frostbite неизвестен. Условные бонусы пропущены.");
+            else report.Trace.Add("Frostbite "+p.frostbite.Value+" · порог 30 "+(p.frostbite>=30?"достигнут":"не достигнут")+
+                " · порог 60 "+(p.frostbite>=60?"достигнут":"не достигнут")+".");
             more=(p.frostbite>=30?1.10:1)*(1+.08*bonus);
             int count=Count(p.hits,2+bonus,0,"Попадания лезвий",report);
             report.Trace.Add("Лезвий выпущено при уколе: "+(2+bonus)+" · попаданий в сценарии: "+count+".");

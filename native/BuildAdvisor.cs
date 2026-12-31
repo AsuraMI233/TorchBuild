@@ -6,11 +6,12 @@ using Stats=System.Collections.Generic.Dictionary<string,double>;
 
 namespace TorchBuild {
 enum AdviceGoal { Damage, Survival, Clear }
-enum AdviceStage { Campaign, FirstMaps }
+enum AdviceStage { Campaign, FirstMaps, Endgame }
 
 sealed class AdviceOptions {
     public AdviceGoal Goal;
     public AdviceStage Stage;
+    public AdviceStage? TargetStage;
     public int FreePoints;
     public int? Budget;
     public bool UseOwned=true,LockMain;
@@ -18,21 +19,27 @@ sealed class AdviceOptions {
     public int SupportSlot=-1,GearSlot=-1;
     public SupportLink OwnedSupport;
     public Gear OwnedGear;
+    public Gear[] GearAlternatives;
+    public PactSelection OwnedPact;
+    public int PactSlot=-1;
 }
 
 sealed class AdviceStep {
-    public const string TalentRule="ss14.talent.allocate", SupportRule="ss14.support.install", GearRule="ss14.gear.replace";
+    public const string TalentRule="ss14.talent.allocate", SupportRule="ss14.support.install", GearRule="ss14.gear.replace",
+        PactRule="ss14.pact.equip";
     public string Rule,Title,Requirement;
     public int Slot,Index;
     public bool RemovesOffhand;
     public SupportLink Support;
     public Gear Item;
-    public string Key {get{return Rule+":"+Slot+":"+Index+(Support==null?"":":"+Support.id)+(Item==null?"":":"+Item.refId);}}
+    public PactSelection Pact;
+    public string Key {get{return Rule+":"+Slot+":"+Index+(Support==null?"":":"+Support.id)+(Item==null?"":":"+Item.refId)+
+        (Pact==null?"":":"+Pact.id);}}
 }
 
 sealed class AdviceProposal {
     public AdviceStep[] Steps;
-    public string Evidence,Uncertainty;
+    public string Evidence,Uncertainty,Tradeoff;
     public bool Comparable;
     public bool? ThreatReady;
     public string Readiness;
@@ -56,9 +63,20 @@ static class BuildAdvisor {
         string problem=BuildRules.CalculationIssue(source);
         if(problem!=null){result.Issues.Add(problem);return result;}
         if(!source.Check(catalog)){result.Issues.Add("Билд не прошёл проверку модели.");return result;}
+        var target=options.TargetStage??options.Stage;
+        if(target<options.Stage){result.Issues.Add("Целевой этап предшествует текущему. Проверьте выбор.");return result;}
         if(options.Goal==AdviceGoal.Clear){
             result.Issues.Add("Для зачистки пока нет проверенной модели покрытия и времени прохождения.");
             return result;
+        }
+        var passiveGap=PassiveCoverage.Ordered(source.passiveCoverage);
+        if(passiveGap!=null){
+            result.Issues.Add("Резерв не подтверждён. "+passiveGap[0].Describe());
+            return result;
+        }
+        if(options.Goal==AdviceGoal.Survival){
+            var gap=GearCoverage.ForDefense(source).FirstOrDefault();
+            if(gap!=null){result.Issues.Add("Совет по защите не подтверждён. "+gap);return result;}
         }
         if(options.Goal==AdviceGoal.Damage&&source.skills[0]==null){
             result.Issues.Add("Выберите основной навык для оценки урона.");return result;
@@ -79,9 +97,13 @@ static class BuildAdvisor {
             var value=TryEvaluate(catalog,source,options,new[]{step},result.Issues);
             if(value!=null)proposals.Add(value);
         }
+        foreach(var route in TalentRoutes(catalog,source,options)){
+            var value=TryEvaluate(catalog,source,options,route,null);
+            if(value!=null)proposals.Add(value);
+        }
 
         // Only combine validated quick changes and one confirmed replacement.
-        var best=Rank(proposals,options.Stage).Take(4).ToArray();
+        var best=Rank(proposals.Where(proposal=>proposal.Steps.Length==1),target).Take(4).ToArray();
         foreach(var first in best)
             foreach(var second in best.Where(p=>string.CompareOrdinal(p.Steps[0].Key,first.Steps[0].Key)>=0)){
                 var a=first.Steps[0];var b=second.Steps[0];
@@ -94,9 +116,9 @@ static class BuildAdvisor {
                     value.Score>Math.Max(first.Score,second.Score)+1e-8)proposals.Add(value);
             }
 
-        var ranked=Rank(proposals,options.Stage).GroupBy(value=>value.Evidence,StringComparer.Ordinal).Select(group=>group.First()).ToArray();
+        var ranked=Rank(proposals,target).GroupBy(value=>value.Evidence,StringComparer.Ordinal).Select(group=>group.First()).ToArray();
         var visible=new List<AdviceProposal>();
-        var groups=options.Stage==AdviceStage.Campaign?new[]{"Быстрые правки","Под цель"}:new[]{"Под цель","Быстрые правки"};
+        var groups=target==AdviceStage.Campaign?new[]{"Быстрые правки","Под цель"}:new[]{"Под цель","Быстрые правки"};
         foreach(string group in groups){
             var representative=ranked.FirstOrDefault(value=>value.Group==group);
             if(representative!=null)visible.Add(representative);
@@ -109,7 +131,7 @@ static class BuildAdvisor {
     }
 
     static IOrderedEnumerable<AdviceProposal> Rank(IEnumerable<AdviceProposal> proposals,AdviceStage stage){
-        return proposals.OrderByDescending(value=>stage==AdviceStage.FirstMaps&&value.ThreatReady==true)
+        return proposals.OrderByDescending(value=>stage!=AdviceStage.Campaign&&value.ThreatReady==true)
             .ThenByDescending(value=>value.Comparable).ThenByDescending(value=>value.Score)
             .ThenBy(value=>value.Steps.Length).ThenBy(value=>string.Join(",",value.Steps.Select(step=>step.Key)),StringComparer.Ordinal);
     }
@@ -131,6 +153,44 @@ static class BuildAdvisor {
                 if(wanted.Any(key=>effect.V(key)>0))
                     yield return new AdviceStep{Rule=AdviceStep.TalentRule,Slot=slot,Index=i,
                         Title=branch.name+" · узел "+(i+1)+" · "+node.desc,Requirement="Одно подтверждённое свободное очко."};
+            }
+        }
+    }
+
+    internal static IEnumerable<AdviceStep[]> TalentRoutes(Catalog d,Build source,AdviceOptions options){
+        if(options.FreePoints<2)yield break;
+        var skill=source.skills[0];
+        string tags=skill==null?"":d.active.Single(entry=>entry.name==skill.name).tags;
+        var wanted=options.Goal==AdviceGoal.Damage?Offense:DefenseNodes;
+        int limit=Math.Min(options.FreePoints,6);
+        for(int slot=0;slot<TalentPlan.Slots;slot++){
+            var tree=source.trees[slot];
+            if(tree.id<0)continue;
+            var branch=d.trees[tree.id];
+            for(int target=0;target<branch.nodes.Length;target++){
+                var node=branch.nodes[target];var effect=new Stats();
+                if(tree.ranks[target]>=node.max)continue;
+                Rules.Effect(effect,node.desc,tags,1);
+                if(!wanted.Any(key=>effect.V(key)>0))continue;
+                var draft=Storage.Clone(source);
+                var steps=new List<AdviceStep>();
+                while(steps.Count<limit){
+                    int next=target;
+                    var ranks=draft.trees[slot].ranks;
+                    for(int parent=branch.nodes[next].parent;parent>=0&&ranks[parent]<branch.nodes[parent].max;parent=branch.nodes[next].parent)
+                        next=parent;
+                    if(!TalentPlan.TryAllocate(draft,d,slot,next,1)){
+                        int column=branch.nodes[next].x;
+                        var bridge=Enumerable.Range(0,ranks.Length).Where(index=>branch.nodes[index].x<column&&
+                            TalentPlan.TryAllocate(draft,d,slot,index,1)).Select(index=>(int?)index).FirstOrDefault();
+                        if(!bridge.HasValue)break;
+                        next=bridge.Value;
+                    }
+                    steps.Add(new AdviceStep{Rule=AdviceStep.TalentRule,Slot=slot,Index=next,
+                        Title=branch.name+" · узел "+(next+1)+" · "+branch.nodes[next].desc,
+                        Requirement=next==target?"Одно подтверждённое свободное очко.":"Связующий узел · одно подтверждённое очко."});
+                    if(next==target){if(steps.Count>1)yield return steps.ToArray();break;}
+                }
             }
         }
     }
@@ -157,6 +217,22 @@ static class BuildAdvisor {
         }
         var replacement=PrepareOwnedGear(d,source,options,issues);
         if(replacement!=null)steps.Add(replacement);
+        if(options.GearAlternatives!=null){
+            var alternativeOptions=Storage.Clone(options);
+            foreach(var item in options.GearAlternatives){
+                alternativeOptions.OwnedGear=item;
+                var alternative=PrepareOwnedGear(d,source,alternativeOptions,new List<string>());
+                if(alternative!=null)steps.Add(alternative);
+            }
+        }
+        if(options.OwnedPact!=null&&options.PactSlot>=0&&options.PactSlot<3){
+            var pet=options.OwnedPact;
+            var definition=d.pactspirits.Find(pet.id);
+            if(definition!=null&&!pet.rankUnknown&&!pet.allocationUnknown&&pet.allocated>0)
+                steps.Add(new AdviceStep{Rule=AdviceStep.PactRule,Slot=options.PactSlot,Pact=Storage.Clone(pet),
+                    Title="Боевой питомец · "+definition.name+" · "+Pactspirits.RankLabel(pet),
+                    Requirement="Свой питомец с указанным рангом и сохранённым распределением узлов."});
+        }
     }
 
     internal static AdviceStep PrepareOwnedGear(Catalog d,Build source,AdviceOptions options,List<string> issues,bool equivalent=false){
@@ -198,6 +274,10 @@ static class BuildAdvisor {
                     return "Условия для второй руки изменились. Подберите варианты заново.";
                 if(removesOffhand)copy.SetGear(9,null);
                 copy.SetGear(step.Slot,Storage.Clone(step.Item));
+            }else if(step.Rule==AdviceStep.PactRule){
+                if(!options.UseOwned||step.Slot<0||step.Slot>=3||step.Pact==null)return "Слот питомца не подтверждён.";
+                if(copy.pacts==null)copy.pacts=new PactSelection[Pactspirits.SlotCount];
+                copy.pacts[step.Slot]=Storage.Clone(step.Pact);
             }else return "Правило совета неизвестно.";
             if(!copy.Check(d))return "Состав после шага несовместим: "+step.Title+".";
             final=d.mechanics.CalculateReservation(copy,d,Rules.Collect(copy,d));
@@ -205,7 +285,9 @@ static class BuildAdvisor {
             if(copy.skills.Skip(5).Any(skill=>skill!=null)&&(copy.gear.Any(item=>item!=null&&item.IsSteamReference())||
                 copy.gearCoverage!=null&&copy.gearCoverage.Any(slot=>slot!=null&&slot.Any(issue=>!issue.historicalProjectile))))
                 return "Резерв поддерживаемых навыков нельзя подтвердить при неполном импорте экипировки.";
-            if(final.hp>=1||final.mana>=1)return "Шаг запечатывает всю жизнь или ману либо превышает доступный резерв: "+step.Title+".";
+            if(final.hp>=1)return "Шаг запечатывает всю жизнь или превышает доступный резерв жизни: "+step.Title+".";
+            if(final.MeasuredMana==null?final.mana>=1:final.MeasuredMana.Available==0)
+                return "Шаг не проходит проверку резерва маны: "+step.Title+". "+ManaReserveMeasurement.Status(copy,final);
         }
         if(copy.scenario!=null)copy.scenario.measurement=null;
         return null;
@@ -219,7 +301,14 @@ static class BuildAdvisor {
             if(issues!=null&&!issues.Contains(invalid))issues.Add(invalid);
             return null;
         }
-        var result=new AdviceProposal{Steps=steps};
+        if(options.Goal==AdviceGoal.Survival){
+            var gap=GearCoverage.ForDefense(copy).FirstOrDefault();
+            if(gap!=null){
+                if(issues!=null)issues.Add("Совет по защите не подтверждён. "+gap);
+                return null;
+            }
+        }
+        var result=new AdviceProposal{Steps=steps,Tradeoff=Tradeoff(source,steps)};
         var threat=source.survival==null?SurvivalCalculator.DefaultThreat:source.survival.threat;
         var defense=SurvivalCalculator.Evaluate(d,threat,source,copy);
         SetReadiness(result,defense[1],threat);
@@ -273,7 +362,13 @@ static class BuildAdvisor {
         var skill=source.skills[0];
         string tags=skill==null?"":d.active.Single(entry=>entry.name==skill.name).tags;
         foreach(var step in steps){
-            if(step.Rule==AdviceStep.SupportRule)return "Полный эффект установленной поддержки вне подтверждённой модели.";
+            if(step.Rule==AdviceStep.SupportRule){
+                if(step.Slot==0&&source.damage!=null&&source.damage.ss14!=null&&source.damage.ss14.skillId==DamageSkills.FrostSpike&&
+                    DamageSkills.Id(d,source.skills[0])==DamageSkills.FrostSpike&&step.Support.level==20&&
+                    (step.Support.id=="Steamroll"||step.Support.id=="Multiple_Projectiles"))continue;
+                return "Полный эффект установленной поддержки вне подтверждённой модели.";
+            }
+            if(step.Rule==AdviceStep.PactRule)continue;
             var old=step.Rule==AdviceStep.GearRule?source.gear[step.Slot]:null;
             var off=step.RemovesOffhand?source.gear[9]:null;
             var lines=step.Rule==AdviceStep.GearRule?new[]{old,step.Item,off}.Where(item=>item!=null).SelectMany(item=>item.Lines(d)):
@@ -285,6 +380,18 @@ static class BuildAdvisor {
             }
         }
         return null;
+    }
+
+    static string Tradeoff(Build source,AdviceStep[] steps){
+        var parts=new List<string>();
+        foreach(var step in steps){
+            if(step.Rule==AdviceStep.GearRule&&source.gear[step.Slot]!=null)parts.Add("снимается "+source.gear[step.Slot].name);
+            if(step.Rule==AdviceStep.PactRule&&source.pacts!=null&&source.pacts[step.Slot]!=null)parts.Add("снимается прежний боевой питомец");
+            if(step.Rule==AdviceStep.SupportRule&&step.Slot==0&&step.Support.id=="Steamroll"&&step.Support.level==20&&
+                source.damage!=null&&source.damage.ss14!=null&&source.damage.ss14.skillId==DamageSkills.FrostSpike)
+                parts.Add("Разгром: −20 п. п. скорости на подтверждённой карточке Морозного шипа");
+        }
+        return parts.Count==0?null:string.Join(" · ",parts);
     }
 
     static AdviceProposal Numeric(AdviceProposal value,string name,double before,double after){

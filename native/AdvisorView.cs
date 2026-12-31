@@ -7,11 +7,14 @@ using System.Windows.Controls;
 
 namespace TorchBuild {
 partial class Planner {
+    static readonly string[] AdviceStages={"Кампания","Первые карты","Эндгейм"};
+
     void AdviceView(){
         var source=b;
         if(source==null)return;
         if(BuildRules.Id(source)==BuildRules.Ss13){HistoricalAdviceView(source);return;}
-        var stage=Combo(new[]{"Кампания","Первые карты"});stage.Tag="advice-stage";
+        var stage=Combo(AdviceStages);stage.Tag="advice-stage";
+        var target=Combo(new[]{"По текущему этапу"}.Concat(AdviceStages));target.Tag="advice-target-stage";
         var goal=Combo(new[]{"Урон","Выживаемость","Зачистка"});goal.Tag="advice-goal";
         var mode=Combo(new[]{"Только свободные очки","Очки и свои компоненты"},1);mode.Tag="advice-mode";
         var free=Input("0",5);free.Tag="advice-points";
@@ -40,14 +43,25 @@ partial class Planner {
         var gearChoice=Combo(new[]{"Без замены"}.Concat(items.Select(item=>
             Rules.Slots[item.slot]+" · "+item.gear.name+" · "+item.build.name)));
         gearChoice.Tag="advice-gear";
+        var alternatives=DamageToggle("Другие предметы этого слота в библиотеке тоже доступны",false,value=>{});
+        alternatives.Tag="advice-gear-alternatives";
+        var pets=lib.builds.Where(build=>build.pacts!=null).SelectMany(build=>build.pacts.Take(3))
+            .Where(pet=>pet!=null&&!pet.rankUnknown&&!pet.allocationUnknown&&pet.allocated>0)
+            .GroupBy(pet=>Storage.Json.Serialize(pet)).Select(group=>group.First()).ToArray();
+        var petChoice=Combo(new[]{"Без замены"}.Concat(pets.Select(pet=>db.pactspirits.Find(pet.id).name+" · "+
+            Pactspirits.RankLabel(pet)+" · узлов "+pet.allocated)));
+        petChoice.Tag="advice-pact";
+        var petSlot=Combo(new[]{"Боевой слот 1","Боевой слот 2","Боевой слот 3"});
         var owned=DamageToggle("Подтверждаю наличие выбранных компонентов",false,value=>{});
         owned.Tag="advice-owned";
         var components=Stack(Sub("Свои компоненты"),Gap(Col(new double[]{1.4,1.3,0},
             Gap(Field("Камень поддержки",support),0,8),Gap(Field("Поддерживаемый навык",skill),0,8),
             Field("Уровень камня",level)),8),
-            Gap(Field("Предмет с сохранёнными свойствами",gearChoice),8),Gap(owned,7));
+            Gap(Field("Предмет с сохранёнными свойствами",gearChoice),8),Gap(alternatives,4),
+            Gap(Row(Gap(Field("Боевой питомец из библиотеки",petChoice),0,8),Field("Слот",petSlot)),8),Gap(owned,7));
         var outcome=Stack();
         string limitation=BuildRules.CalculationIssue(source);
+        var sourceReserve=db.mechanics.CalculateReservation(source,db,Rules.Collect(source,db));
         var status=T(limitation??"",13,Gold);
         status.Tag="advice-status";
         var remaining=TalentPlan.Evaluate(source)[0].Remaining;
@@ -60,9 +74,10 @@ partial class Planner {
                 return;
             }
             var options=new AdviceOptions{Stage=(AdviceStage)stage.SelectedIndex,Goal=(AdviceGoal)goal.SelectedIndex,
+                TargetStage=target.SelectedIndex>0?(AdviceStage?)(target.SelectedIndex-1):null,
                 UseOwned=mode.SelectedIndex==1,FreePoints=points,Budget=budget.Text.Trim()==""?(int?)null:cash,
                 LockMain=mainLock.IsChecked==true,LockedSlots=locks.Select(toggle=>toggle.IsChecked==true).ToArray()};
-            if(options.UseOwned&&(support.SelectedIndex>0||gearChoice.SelectedIndex>0)&&owned.IsChecked!=true){
+            if(options.UseOwned&&(support.SelectedIndex>0||gearChoice.SelectedIndex>0||petChoice.SelectedIndex>0)&&owned.IsChecked!=true){
                 status.Text="Подтвердите наличие выбранных компонентов.";return;
             }
             if(options.UseOwned&&support.SelectedIndex>0){
@@ -73,10 +88,17 @@ partial class Planner {
             if(options.UseOwned&&gearChoice.SelectedIndex>0){
                 var picked=items[gearChoice.SelectedIndex-1];
                 options.OwnedGear=picked.gear;options.GearSlot=picked.slot;
+                if(alternatives.IsChecked==true)options.GearAlternatives=items.Where(item=>item.slot==picked.slot&&item!=picked)
+                    .Select(item=>item.gear).ToArray();
+            }
+            if(options.UseOwned&&petChoice.SelectedIndex>0){
+                options.OwnedPact=pets[petChoice.SelectedIndex-1];options.PactSlot=petSlot.SelectedIndex;
             }
             var result=BuildAdvisor.Evaluate(db,source,options);
             status.Text=string.Join("\n",result.Issues.Distinct());
             outcome.Children.Add(Gap(AdviceQualityPanel(source,options,result),10));
+            if(result.Proposals.Length==0&&(!options.TargetStage.HasValue||options.TargetStage>=options.Stage))
+                outcome.Children.Add(Gap(AdviceNextAction(source,options),8));
             for(int i=0;i<result.Proposals.Length;i++){
                 var proposal=result.Proposals[i];
                 var open=B("Предпросмотр",()=>{
@@ -87,8 +109,11 @@ partial class Planner {
                 var tile=Stack(Split(T(proposal.Group,17,Ink,true),open),Gap(T(proposal.Evidence,14,Gold),7),
                     Gap(T(string.Join("\n",proposal.Steps.Select(step=>step.Title)),13,Soft),6),
                     Gap(T(AdviceBudget(options,proposal),12,Soft),6));
+                if(options.TargetStage.HasValue)tile.Children.Insert(1,Gap(T(AdviceStages[(int)options.Stage]+" → "+
+                    AdviceStages[(int)options.TargetStage.Value],12,Soft),4));
                 if(proposal.Uncertainty!=null)tile.Children.Add(Gap(T(proposal.Uncertainty,12,Soft),6));
-                if(options.Stage==AdviceStage.FirstMaps)tile.Children.Add(Gap(T(proposal.Readiness,12,Soft),6));
+                if(proposal.Tradeoff!=null)tile.Children.Add(Gap(T(proposal.Tradeoff,12,Soft),6));
+                if((options.TargetStage??options.Stage)!=AdviceStage.Campaign)tile.Children.Add(Gap(T(proposal.Readiness,12,Soft),6));
                 outcome.Children.Add(Gap(Box(tile,14),10));
             }
         },true);
@@ -97,14 +122,15 @@ partial class Planner {
             outcome.Children.Clear();status.Text=limitation??"";
             components.Visibility=mode.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;
         };
-        foreach(var selector in new[]{stage,goal,mode,support,skill,level,gearChoice})
+        foreach(var selector in new[]{stage,target,goal,mode,support,skill,level,gearChoice,petChoice,petSlot})
             selector.SelectionChanged+=(sender,args)=>invalidate();
         foreach(var input in new[]{free,budget})input.TextChanged+=(sender,args)=>invalidate();
-        foreach(var toggle in locks.Concat(new[]{mainLock,owned})){
+        foreach(var toggle in locks.Concat(new[]{mainLock,owned,alternatives})){
             toggle.Checked+=(sender,args)=>invalidate();
             toggle.Unchecked+=(sender,args)=>invalidate();
         }
-        var controls=Stack(Sub("Исходные условия"),Gap(Col(new double[]{1,1,1},Gap(Field("Текущий этап",stage),0,10),
+        var controls=Stack(Sub("Исходные условия"),Gap(Col(new double[]{1,1,1,1},Gap(Field("Текущий этап",stage),0,10),
+            Gap(Field("Целевой этап",target),0,10),
             Gap(Field("Цель",goal),0,10),Field("Режим действий",mode)),7),
             Gap(Col(new double[]{1,1},Gap(Field("Свободные очки из игры",free),0,10),Field("Бюджет покупок, ед.",budget)),8),
             Gap(T("Остаток плана — "+remaining+". Введите только очки, которые уже получены в игре. Пустой бюджет означает неизвестную сумму.",12,Soft),5),
@@ -115,9 +141,23 @@ partial class Planner {
         if(cacheLink!=null)cacheLink.Tag="advice-unique-cache";
         var root=Stack(Split(T("Советы по билду",24,Ink,true),Flat("К билду",ShowMain)),
             Gap(T(source.name+" · "+BuildRules.Season(BuildRules.Id(source)),14,Soft),5),
+            Gap(T(ManaReserveMeasurement.Status(source,sourceReserve),13,Soft),6),
+            sourceReserve.CostIssue==null?null:Gap(T("Резерв жизни и полный состав пассивных эффектов не подтверждены. "+
+                sourceReserve.CostIssue,13,Gold),5),
             Gap(Box(controls,14),12),Gap(status,8),outcome,Gap(PublicExamples(source,stage,goal,budget),12));
-        if(cacheLink!=null)root.Children.Insert(2,Gap(cacheLink,6));
+        if(cacheLink!=null)root.Children.Insert(3,Gap(cacheLink,6));
         Page(root);
+    }
+
+    FrameworkElement AdviceNextAction(Build source,AdviceOptions options){
+        if(source.skills[0]==null&&options.Goal==AdviceGoal.Damage)
+            return B("Выбрать основной навык",()=>EditSkill(0));
+        if(source.passiveCoverage!=null&&source.passiveCoverage.Length>0)
+            return B("Проверить пассивные навыки",()=>{tab=2;ShowMain();});
+        if(options.Goal==AdviceGoal.Survival)return B("Настроить общую угрозу",EditSurvival);
+        if(options.Goal==AdviceGoal.Clear)
+            return B("Записать замер зачистки для этой сессии",ShowClearObservation);
+        return B("Примерить сохранённый предмет или поддержку",ShowVariants);
     }
 
     void HistoricalAdviceView(Build source){
@@ -159,7 +199,8 @@ partial class Planner {
             Gap(T(BuildRules.Season(BuildRules.Id(source))+" · "+AdviceBudget(options,proposal),13,Soft),6));
         if(proposal.Uncertainty!=null)panel.Children.Add(Gap(T(proposal.Uncertainty,13,Gold),7));
         bool route=options.Stage==AdviceStage.Campaign;
-        panel.Children.Add(Sub(route?"Кампания → первые карты":"План для первых карт"));
+        panel.Children.Add(Sub(options.TargetStage.HasValue?AdviceStages[(int)options.Stage]+" → "+AdviceStages[(int)options.TargetStage.Value]:
+            route?"Кампания → первые карты":options.Stage==AdviceStage.Endgame?"План для эндгейма":"План для первых карт"));
         for(int i=0;i<proposal.Steps.Length;i++){
             var step=proposal.Steps[i];
             panel.Children.Add(Gap(T((i==0?"Сейчас · ":"Следом · ")+step.Title,15,Ink,true),7));
@@ -169,10 +210,13 @@ partial class Planner {
             Reservation costs;
             var problem=BuildAdvisor.Apply(db,source,options,proposal.Steps.Take(i+1).ToArray(),out intermediate,out costs);
             if(problem==null)panel.Children.Add(T((i+1<proposal.Steps.Length?"Промежуточный резерв":"Резерв после правок")+
-                " · жизнь "+Format(costs.hp*100)+"% · мана "+Format(costs.mana*100)+"%",12,Soft));
+                " · жизнь "+Format(costs.hp*100)+"% · мана номинально "+Format(costs.mana*100)+"%. "+
+                ManaReserveMeasurement.Status(intermediate,costs),12,Soft));
             else status.Text=problem;
         }
-        if(route)panel.Children.Add(Gap(T("Допуск к первым картам не проверен. Перед переходом выполните условия шагов и сверьте резерв.",13,Soft),8));
+        if(options.TargetStage.HasValue&&options.TargetStage>options.Stage)
+            panel.Children.Add(Gap(T("Допуск к выбранному этапу не подтверждён. Перед переходом проверьте условия шагов, резерв и общую угрозу.",13,Soft),8));
+        else if(route)panel.Children.Add(Gap(T("Допуск к первым картам не проверен. Перед переходом выполните условия шагов и сверьте резерв.",13,Soft),8));
         panel.Children.Add(Gap(T(proposal.Readiness,13,Soft),6));
         if(source.scenario!=null&&source.scenario.measurement!=null)
             panel.Children.Add(Gap(T("Замер останется в исходном билде.",13,Soft),6));

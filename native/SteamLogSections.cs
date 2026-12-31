@@ -143,10 +143,19 @@ static partial class SteamLogImport {
     static void ReadSections(Catalog catalog,SteamLogSnapshot snapshot,Fields root,UniqueCatalogSnapshot uniques){
         var build=new Build{hero=snapshot.Hero,trait=snapshot.Trait,level=snapshot.Level,
             gear=snapshot.Gear,progress=snapshot.Progress,trees=snapshot.Trees};
-        ReadGear(catalog,snapshot,root.At("bag","wearItems"),uniques);
-        ReadHero(catalog,snapshot,build,root.At("heroCharacterv3OverView"));
-        ReadTalents(catalog,snapshot,build,root.At("geniusInfos","info"));
-        ReadPacts(catalog.pactspirits,snapshot,root.At("ContractInfosV2"),root.At("ServantInfos","servantData"));
+        var gear=root.At("bag","wearItems");var hero=root.At("heroCharacterv3OverView");
+        var talents=root.At("geniusInfos","info");var contracts=root.At("ContractInfosV2");
+        RecordSection(snapshot,2,gear,()=>ReadGear(catalog,snapshot,gear,uniques));
+        RecordSection(snapshot,3,hero,()=>ReadHero(catalog,snapshot,build,hero));
+        RecordSection(snapshot,4,talents,()=>ReadTalents(catalog,snapshot,build,talents));
+        RecordSection(snapshot,5,contracts,()=>ReadPacts(catalog.pactspirits,snapshot,contracts,root.At("ServantInfos","servantData")));
+    }
+
+    static void RecordSection(SteamLogSnapshot snapshot,int section,Fields fields,Action read){
+        int before=snapshot.Warnings.Count;
+        read();
+        snapshot.Coverage[section]=fields==null?SteamCoverage.Missing:
+            snapshot.Warnings.Count!=before||fields.Clipped()||fields.Invalid()?SteamCoverage.Partial:SteamCoverage.Supported;
     }
 
     static void ReadPacts(PactCatalog catalog,SteamLogSnapshot snapshot,Fields contracts,Fields servants){

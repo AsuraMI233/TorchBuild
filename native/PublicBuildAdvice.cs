@@ -19,12 +19,18 @@ partial class Planner {
         var status=T("",13,Soft);status.Tag="public-status";
         var message=T("",13,Gold);message.Tag="public-update-status";
         var cards=Stack();
+        var archive=lib.builds.FirstOrDefault(build=>build.id==source.rulesSourceBuildId&&
+            BuildRules.Id(build)==BuildRules.Ss13&&BuildRules.Id(source)==BuildRules.Ss14);
+        var impact=new ContentControl{HorizontalContentAlignment=HorizontalAlignment.Stretch};
+        var showImpact=archive==null?null:DamageToggle("Изменения патча для исходного билда",false,value=>{});
+        if(showImpact!=null)showImpact.Tag="advice-dated-changes";
         var update=B("Обновить публичный индекс",null);update.Tag="public-update";
         var docs=Flat("Документация TLI Companion",()=>OpenCompanion(UniqueCatalog.Docs,message));
         var effective=PublicPatchEffective(BuildRules.Id(source));
         bool refreshing=false;
         Action render=()=>{
             cards.Children.Clear();
+            impact.Content=null;
             DateTimeOffset when;
             string dateText=cutoff.Text.Trim();
             update.IsEnabled=dateText==""&&!refreshing;
@@ -43,13 +49,15 @@ partial class Planner {
             if(!int.TryParse(early.Text,out low)||!int.TryParse(established.Text,out high)||low<1||high<low||high>1000){
                 status.Text="Укажите пороги от 1 до 1000. Порог 72 ч должен быть не ниже порога 48 ч.";return;
             }
+            if(showImpact!=null&&showImpact.IsChecked==true)impact.Content=DatedAdviceImpact(archive,when);
             var rules=BuildRules.Id(source);
             var skill=DamageScenario.SkillId(db,source.skills[0]);
             DateTime transferred;
             var query=new SeasonAdviceQuery{Tree=source.PathFor(db).source,Skill=skill,RulesId=rules,
                 PatchEffective=effective,BuildAsOf=BuildRules.TryDate(source.rulesAsOf,out transferred)?
                     (DateTimeOffset?)new DateTimeOffset(transferred,TimeSpan.Zero):null,
-                Stage=stage.SelectedIndex==1?"first maps":"campaign",Goal=goal.SelectedIndex==1?"survival":goal.SelectedIndex==2?"clear":"damage",
+                Stage=stage.SelectedIndex==2?"endgame":stage.SelectedIndex==1?"first maps":"campaign",
+                Goal=goal.SelectedIndex==1?"survival":goal.SelectedIndex==2?"clear":"damage",
                 Archetype=skill,Region=region.Text.Trim(),Mode=mode.SelectedIndex==1?"standard":mode.SelectedIndex==2?"hardcore":null,
                 Budget=int.TryParse(budget.Text,out cost)&&cost>=0?(int?)cost:null,Early=low,Established=high};
             var current=publicBuilds.Current;
@@ -85,13 +93,26 @@ partial class Planner {
         };
         foreach(var field in new[]{region,cutoff,early,established,budget})field.TextChanged+=(sender,args)=>render();
         foreach(var field in new[]{mode,stage,goal})field.SelectionChanged+=(sender,args)=>render();
+        if(showImpact!=null){showImpact.Checked+=(sender,args)=>render();showImpact.Unchecked+=(sender,args)=>render();}
         render();
         return Box(Stack(Split(T("Публичные примеры и история",18,Ink,true),docs),
             Gap(Col(new double[]{1,1,1,0},Gap(Field("Регион · пусто для всех",region),0,8),
                 Gap(Field("Режим публикаций",mode),0,8),Gap(Field("Срез UTC · пусто для текущего",cutoff),0,8),Gap(update,18)),8),
             Gap(Col(new double[]{1,1,2},Gap(Field("Порог за 48 ч",early),0,8),Gap(Field("Порог за 72 ч",established),0,8),
                 Gap(T("Этап, цель и бюджет берутся из полей советника.",12,Soft),18)),6),
-            Gap(status,8),Gap(message,4),cards),14);
+            showImpact==null?null:Gap(showImpact,8),impact,Gap(status,8),Gap(message,4),cards),14);
+    }
+
+    FrameworkElement DatedAdviceImpact(Build source,DateTimeOffset when){
+        try{
+            using(var catalog=new PatchCatalog(PatchCatalog.DefaultPath)){
+                var report=PatchAdaptation.Adapt(db,source,catalog.Read(BuildRules.Ss13),catalog.Read(BuildRules.Ss14),when.UtcDateTime);
+                return Stack(T(source.name+" · правки к "+Stamp(when),13,Ink,true),HistoricalDetails(report));
+            }
+        }catch(IOException){return T("Не удалось прочитать закреплённый архив патчей.",13,Gold);}
+        catch(InvalidDataException){return T("Не удалось проверить закреплённый архив патчей.",13,Gold);}
+        catch(UnauthorizedAccessException){return T("Нет доступа к архиву патчей.",13,Gold);}
+        catch(DllNotFoundException){return T("На этой машине недоступен SQLite для архива патчей.",13,Gold);}
     }
 
     FrameworkElement PublicCard(SeasonReference match,bool priority,DateTimeOffset when,TextBlock message){
@@ -110,6 +131,8 @@ partial class Planner {
                 " · черты "+CoverageCount(row.traits),12,Soft),4),
             Gap(T(reason+" "+TobEvidence(row),12,Soft),4));
         if(row.views.HasValue)card.Children.Add(Gap(T("Популярность · просмотры: "+row.views.Value,12,Soft),4));
+        if(row.updated.HasValue)card.Children.Add(Gap(T("Датированная правка · "+
+            Stamp(DateTimeOffset.FromUnixTimeMilliseconds(row.updated.Value)),12,Soft),4));
         if(row.dps.HasValue)card.Children.Add(Gap(T("DPS из публикации: "+row.dps.Value.ToString("N0",CultureInfo.CurrentCulture)+
             " · для собственного расчёта или прироста не используется.",12,Soft),4));
         return Gap(Box(card,12),6);

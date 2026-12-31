@@ -46,6 +46,17 @@ static class GearCoverage {
         return Rules.Slots[slot]+" · "+issue.part+(issue.affixId==null?"":" "+issue.affixId)+" · "+issue.reason;
     }
 
+    internal static IEnumerable<string> ForDefense(Build build){
+        for(int i=0;i<build.gear.Length;i++){
+            if(build.gearCoverage!=null&&build.gearCoverage[i]!=null)
+                foreach(var gap in build.gearCoverage[i].Where(issue=>!issue.historicalProjectile))yield return Describe(i,gap);
+            var item=build.gear[i];
+            if(item!=null&&item.IsSteamReference())
+                yield return Rules.Slots[i]+" · Защитные эффекты "+(item.cachedUnique==null?"справочного Steam-предмета":
+                    "уникального предмета #"+item.cachedUnique.id)+" не подтверждены.";
+        }
+    }
+
     internal static IEnumerable<string> ForDamage(Build build,bool bonuses,bool weapon,bool secondHand){
         for(int i=0;i<build.gear.Length;i++){
             bool hand=UsesHand(i,weapon,secondHand);

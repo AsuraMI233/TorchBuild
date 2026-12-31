@@ -224,6 +224,15 @@ partial class Planner {
         CheckUniqueCache(d);
         CheckPublicBuilds(d);
         CheckSeasonAdvice();
+        CheckManaMeasurement(d,plan);
+        CheckPassiveCoverage(d,plan);
+        CheckDamageReportView(d,plan);
+        CheckSteamReimport(d,plan);
+        CheckVariants(d,plan);
+        CheckRankedComponents(d);
+        CheckAdviceStages(d,plan);
+        CheckBuildExchange(d,plan);
+        CheckScopedExamples(d,plan);
         plan.Close();
         return 0;
     }

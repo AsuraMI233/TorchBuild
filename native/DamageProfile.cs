@@ -17,6 +17,10 @@ class DamageModifier {
     public int group, types;
     public int condition=1; // 1 active, 0 inactive, -1 unresolved.
     public double percent;
+
+    internal static DamageModifier External(){
+        return new DamageModifier{name="Внешний обычный бонус · укажите источник",condition=-1};
+    }
 }
 class DamageProfile {
     public DamageSs14 ss14;

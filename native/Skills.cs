@@ -45,6 +45,8 @@ partial class Planner : Window {
     }
     FrameworkElement Skills(bool full){
         var p=Stack(Split(T("Навыки",18,Ink,true),full?null:Flat("Все  ↗",()=>{tab=2;ShowMain();})));
+        if(b.passiveCoverage!=null&&b.passiveCoverage.Length>0)
+            p.Children.Add(Gap(T("Проверьте пассивные слоты: "+string.Join(", ",b.passiveCoverage.Select(issue=>issue.slot-4).Distinct()),12,Gold),5));
         var slots=full?new[]{5,6,7,8,0,1,2,3,4}:Enumerable.Range(0,9);
         foreach(int i in slots){
             var skill=b.skills[i];
@@ -73,6 +75,8 @@ partial class Planner : Window {
         var w=Popup(pos==0?"Основной навык":pos<5?"Активный навык":"Пассивный навык",945,720);
         var source=pos<5?db.active:db.passive;
         var old=b.skills[pos];Skill draft=null;
+        var gaps=(b.passiveCoverage??new PassiveCoverageIssue[0]).Where(issue=>issue.slot==pos).ToArray();
+        var confirmedEmpty=new System.Collections.Generic.HashSet<int>();
         var search=Input("");
         var list=new ListBox();
         var side=new ContentControl{HorizontalContentAlignment=HorizontalAlignment.Stretch};
@@ -110,6 +114,16 @@ partial class Planner : Window {
                 };
                 lvSupport.SelectionChanged+=(sender,e)=>{if(draft.links[k]!=null)draft.links[k].level=lvSupport.SelectedIndex==0?(int?)null:lvSupport.SelectedIndex;};
                 p.Children.Add(Gap(Col(new double[]{1,-100},Gap(c,0,8),lvSupport),0,0,7));
+                var gap=gaps.FirstOrDefault(issue=>issue.support==k);
+                if(gap!=null&&old!=null&&old.name==draft.name&&
+                    (current==null||old.links[k]!=null&&old.links[k].id==current.id)){
+                    if(!confirmedEmpty.Contains(k))p.Children.Add(T(gap.Describe(),12,Gold));
+                    if(current==null&&!confirmedEmpty.Contains(k)){
+                        var confirm=B("Подтвердить пустую поддержку "+(k+1),()=>{confirmedEmpty.Add(k);paint();});
+                        confirm.Tag="passive-confirm-support-"+k;
+                        p.Children.Add(Gap(confirm,0,0,7));
+                    }
+                }
                 if(current!=null&&!db.mechanics.CanSupport(draft,current.id,k,b,pos))p.Children.Add(T("Сохранённая связь несовместима или не проверена.",12,Red));
             }
             p.Children.Add(Gap(T("Показаны проверенные совместимые поддержки. Уровень каждой задаётся отдельно. Неизвестный уровень исключает точный расчёт резерва.",13,Soft)));
@@ -128,17 +142,21 @@ partial class Planner : Window {
             if(list.SelectedItem==null)return;
             var x=(SkillInfo)((ListBoxItem)list.SelectedItem).Tag;
             if(draft!=null&&draft.name==x.name)return;
+            confirmedEmpty.Clear();
             draft=old!=null&&old.name==x.name?Storage.Clone(old):new Skill{name=x.name};paint();
         };
         search.TextChanged+=(s,e)=>fill();fill();paint();
         var body=Col(new double[]{1,1.4},Gap(Box(Frame(Gap(Field("Поиск по названию и метке",search),0,0,10),list),14),0,14),Box(Scroll(side)));
+        var clear=old==null&&gaps.Length==0?null:B(old==null?"Подтвердить пустой слот":"Снять",()=>{
+            PassiveCoverage.SaveSkill(b,pos,null,new int[0]);w.Close();Commit();
+        });
         w.Content=Gap(Frame(null,body,Foot(w,()=>{
             double v;
             if(draft==null){Tell("Выберите навык.",w);return;}
             if(!double.TryParse(factor.Text.Replace(',','.'),NumberStyles.Float,CultureInfo.InvariantCulture,out v)||v<0||!Rules.Real(v)){Tell("Проверьте коэффициент урона.",w);return;}
             if(draft.links.Where(l=>l!=null).Select(l=>l.id).Distinct().Count()!=draft.links.Count(l=>l!=null)){Tell("Повторяющиеся поддержки нужно убрать.",w);return;}
-            draft.factor=v;b.skills[pos]=draft;w.Close();Commit();
-        },"Сохранить",old==null?null:B("Снять",()=>{b.skills[pos]=null;w.Close();Commit();}))),20,20,20,20);
+            draft.factor=v;PassiveCoverage.SaveSkill(b,pos,draft,confirmedEmpty.ToArray());w.Close();Commit();
+        },"Сохранить",clear)),20,20,20,20);
         w.ShowDialog();
     }
     FrameworkElement Talents(){

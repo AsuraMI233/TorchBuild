@@ -7,8 +7,32 @@ using System.Windows.Controls;
 
 namespace TorchBuild {
 partial class Planner {
-    void EditDamage(){
-        EditDamageProfile(0,b.damage,profile=>{SetMainDamageProfile(profile);Commit();},ShowMain,null);
+    void EditDamage(){EditMainDamage(ShowMain);}
+
+    void EditMainDamage(Action back){
+        EditDamageProfile(0,b.damage,profile=>{SetMainDamageProfile(profile);Commit();},back,null);
+    }
+
+    void ShowDamageReport(DamageReport report){
+        var back=Flat("К билду",ShowMain);back.Tag="dps-report-back";
+        Action restore=()=>ShowDamageReport(report);
+        var settings=B("Настройки DPS",()=>EditMainDamage(restore));settings.Tag="dps-report-settings";
+        var controls=Stack(Split(T("Подробный расчёт DPS",24,Ink,true),back),
+            Gap(T(b.name+" · "+BuildRules.Season(BuildRules.Id(b)),13,Soft),5));
+        if(report.Error==null||BuildRules.CalculationIssue(b)==null)controls.Children.Add(Gap(settings,8));
+        if(b.scenario!=null){
+            controls.Children.Add(Gap(ScenarioTrace(report,b.scenario),12));
+        }else{
+            var skill=b.skills[0];
+            string mode=b.damage==null?"Сводная оценка":report.CardMode?"Профиль по карточке навыка":"Ручной профиль DPS";
+            controls.Children.Add(Gap(T(mode+" · "+(skill==null?"основной навык не выбран":skill.name+" · ур. "+skill.level),14,Ink),8));
+            if(b.damage!=null){
+                controls.Children.Add(Gap(T("Защита цели из профиля · "+DamageTargetResistance(b.damage.resistance),12,Soft),5));
+                controls.Children.Add(Gap(T("Профиль оценивает DPS при заданной частоте. Цель, интервал и замер задаются в боевом сценарии.",12,Soft),5));
+            }
+            controls.Children.Add(Gap(DamageTrace(report,true,b.damage!=null),10));
+        }
+        Page(controls);
     }
     void SetMainDamageProfile(DamageProfile profile){b.damage=profile;b.summaryExplicit=profile==null;}
 
@@ -127,7 +151,7 @@ partial class Planner {
             settings.Children.Add(Gap(addConversion,8));
             settings.Children.Add(Sub("Модификаторы урона"));
             settings.Children.Add(T("Обычные бонусы суммируются. Дополнительные суммируются внутри одной группы. Разные группы перемножаются.",12,Soft));
-            Button addModifier=null;
+            Button addModifier=null,addExternal=null;
             for(int i=0;i<draft.modifiers.Length;i++){
                 var mod=draft.modifiers[i];
                 var rowFields=new List<Func<bool>>();
@@ -153,6 +177,7 @@ partial class Planner {
                     foreach(var field in rowFields)readFields.Remove(field);
                     settings.Children.Remove(rowView);
                     addModifier.IsEnabled=true;
+                    addExternal.IsEnabled=true;
                 });
                 remove.Tag="dps-remove-modifier-"+i;
                 remove.ToolTip="Удалить модификатор";
@@ -168,7 +193,14 @@ partial class Planner {
                 draft.modifiers=draft.modifiers.Concat(new[]{new DamageModifier{name="Бонус",group=group}}).ToArray();paint();
             });
             addModifier.IsEnabled=draft.modifiers.Length<32;
-            settings.Children.Add(Gap(addModifier,8));
+            addExternal=B("Внешний бонус",()=>{
+                if(!read())return;
+                draft.modifiers=draft.modifiers.Concat(new[]{DamageModifier.External()}).ToArray();paint();
+            });
+            addExternal.Tag="dps-add-external";
+            addExternal.IsEnabled=draft.modifiers.Length<32;
+            settings.Children.Add(Gap(Row(Gap(addModifier,0,8),addExternal),8));
+            settings.Children.Add(Gap(T("Для внешнего бонуса укажите источник, значение и применимые типы. Включите строку, когда условие подтверждено.",12,Soft),5));
             body.Content=Col(new double[]{1.03,1},Gap(Box(options,14),0,12),Box(settings,14));
         };
         var buttons=new WrapPanel();
@@ -271,21 +303,26 @@ partial class Planner {
         return input;
     }
 
-    FrameworkElement DamageTrace(DamageReport report,bool standalone=true){
+    FrameworkElement DamageTrace(DamageReport report,bool standalone=true,bool showPackets=true){
         if(report.Error!=null)return Box(T(report.Error,14,Red));
         var lines=Stack(T("≈ "+Format(report.Stats["dps"])+" DPS  ·  "+
             (standalone?report.Status:report.Unknown.Count>0?"Частичная оценка":"Оценка"),19,Gold,true),
             Gap(T((report.CardMode?"Средний урон за действие ":"Средний удар ")+
                 Format(report.Stats["hit"])+"  ·  Частота "+Format(report.Stats["rate"])+"/с",13,Soft),6));
         if(report.Packets.Any(packet=>packet.Phase>=0)){
-            double first=report.Packets.Where(packet=>packet.Phase==0).Sum(packet=>packet.Result.Dps)*2;
-            double second=report.Packets.Where(packet=>packet.Phase==1).Sum(packet=>packet.Result.Dps)*2;
-            lines.Children.Add(Gap(T("Dual Onslaught · первой бьёт основная рука: "+Format(first)+
-                " DPS · вторая рука: "+Format(second)+" DPS",12,Soft),8));
+            double first=report.Packets.Where(packet=>packet.Phase==0).Sum(packet=>packet.Result.Dps);
+            double second=report.Packets.Where(packet=>packet.Phase==1).Sum(packet=>packet.Result.Dps);
+            lines.Children.Add(Gap(T("Dual Onslaught · вклад фазы с основной руки: "+Format(first)+
+                " DPS · вклад фазы со второй руки: "+Format(second)+" DPS",12,Soft),8));
         }
         if(report.Unknown.Count>0)lines.Children.Add(Gap(T(string.Join("\n",report.Unknown.Distinct()),12,Soft),8));
         if(report.Limitations.Count>0)lines.Children.Add(Gap(T(string.Join("\n",report.Limitations.Distinct()),12,Soft),8));
         if(report.Trace.Count>0)lines.Children.Add(Gap(T(string.Join("\n",report.Trace.Distinct()),12,Soft),8));
+        if(!showPackets||report.Packets.Count==0){
+            lines.Children.Add(Gap(T(report.Packets.Count==0?"Нет рассчитанных попаданий для разбивки.":
+                "Сводная оценка объединяет урон в один нетипизированный вклад. Для разбивки нужен подробный профиль DPS.",12,Soft),8));
+            return Box(lines,14);
+        }
         foreach(var part in report.Packets){
             var i=part.Input;
             string info="База "+Format(i.Min)+"–"+Format(i.Max)+"  ·  Навык ×"+Format(i.Factor)+"  ·  Обычные ×"+Format(1+i.Increased)+
@@ -295,6 +332,7 @@ partial class Planner {
             string title=(part.HitName==null?"":part.HitName+" · ")+DamageCalculator.PathText(part.Path);
             if(part.HitName!=null)info+="  ·  Попадания ×"+Format(i.Hits)+"  ·  Шанс "+Format(i.HitChance*100)+
                 "%  ·  Вес "+Format(i.Overlap*100)+"%";
+            info+="  ·  Действий "+Format(i.Actions)+"/с  ·  Доля интервала "+Format(i.Uptime*100)+"%";
             lines.Children.Add(Gap(Box(Stack(T(title+"  ·  "+Format(part.Result.Dps)+" DPS",14,Ink,true),
                 T(info,12,Soft),T(part.Defense,12,Soft),
                 part.Modifiers.Length==0?null:T(string.Join("  ·  ",part.Modifiers),12,Soft)),9),6));

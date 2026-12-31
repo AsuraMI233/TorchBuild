@@ -47,7 +47,9 @@ partial class Planner {
         plan.SelectBuild(source);
         int count=plan.lib.builds.Count;
         string bytes=File.ReadAllText(Storage.FileName);
-        string sourceJson=Storage.Json.Serialize(source);
+        Func<string> canonicalSource=()=>Storage.Json.Serialize(DamageScenario.Canonical(
+            Storage.Json.DeserializeObject(Storage.Json.Serialize(source))));
+        string sourceJson=canonicalSource();
         plan.GameDataView();plan.UpdateLayout();ClickTag(plan,"nav-patches");
         Assert(Find<TextBlock>(plan).Any(text=>text.Text.Contains("498–831")),"SS14 WPF shows verified base damage");
         Find<ComboBox>(plan).Single(combo=>combo.Tag as string=="patch-snapshot").SelectedIndex=0;
@@ -93,7 +95,7 @@ partial class Planner {
         var moved=plan.b;
         Assert(Guid.Parse(moved.id)!=Guid.Parse(source.id)&&moved.rulesSnapshotId==BuildRules.Ss13&&
             moved.rulesSourceBuildId==source.id&&moved.scenario.season=="SS13"&&!moved.scenario.conditionsConfirmed&&
-            moved.scenario.measurement.sha256==source.scenario.measurement.sha256&&Storage.Json.Serialize(source)==sourceJson,
+            moved.scenario.measurement.sha256==source.scenario.measurement.sha256&&canonicalSource()==sourceJson,
             "migration creates a validated copy, preserves original and leaves previous measurement unchanged");
         var reopened=Storage.Open(catalog);
         var saved=reopened.builds.Single(build=>build.id==moved.id);
@@ -108,7 +110,7 @@ partial class Planner {
             Find<TextBlock>(plan).Any(text=>text.Text.Contains("Снимки правил билдов различаются")),
             "WPF refuses a DPS difference across snapshots");
         plan.ShowPatches(path);plan.UpdateLayout();ClickTag(plan,"patch-original");
-        Assert(plan.b==source&&plan.lib.builds.Count==count+1&&Storage.Json.Serialize(source)==sourceJson&&
+        Assert(plan.b==source&&plan.lib.builds.Count==count+1&&canonicalSource()==sourceJson&&
             DamageCalculator.Evaluate(catalog,source)[0].Scenario.Deviation.HasValue,
             "original build is available for a reproducible return with its original measurement");
         Console.WriteLine("OK D30.2: pinned patch snapshots, WPF cancellation and copy, corrupt/refused saves, original return, SS13 gate and SS14 history");

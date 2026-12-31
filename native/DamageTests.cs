@@ -119,9 +119,8 @@ partial class Planner {
 
         var ui=Storage.Clone(sword);ui.damage=null;
         plan.SelectBuild(split);plan.SelectBuild(ui);plan.UpdateLayout();
-        var entry=Find<Button>(plan).First(x=>Find<TextBlock>(x).Any(t=>t.Text=="Настройки и расчёт  →"));
-        entry.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));plan.UpdateLayout();
-        Assert(Find<TextBlock>(plan).Any(x=>x.Text=="Расчёт попадания"),"overview opens DPS editor");
+        ClickTag(plan,"dps-open-report");ClickTag(plan,"dps-report-settings");
+        Assert(Find<TextBlock>(plan).Any(x=>x.Text=="Расчёт попадания"),"DPS settings open separately from the report");
         Find<TextBox>(plan).Single(x=>x.Tag as string=="dps-res-0").Text="0";
         Press(plan,"Проверить DPS");
         Assert(ui.damage==null&&Find<TextBlock>(plan).Any(x=>x.Text.Contains("20,85")||x.Text.Contains("20.85")),
@@ -158,7 +157,7 @@ partial class Planner {
         Near(Rules.Totals(split,d)["dps"],124,"saved preview after draft deletion");
         Console.WriteLine("OK typed DPS: SS14 card 20.8485, conversion 60/60, groups, migration and WPF comparison ("+mode+")");
         CheckSs14(d,plan,mode);
-        CheckSpikeWeapons(d,mode);
+        CheckSpikeWeapons(d,plan,mode);
     }
 
     static Build CardBuild(string name,int id){
@@ -171,7 +170,7 @@ partial class Planner {
         return result;
     }
 
-    static void CheckSpikeWeapons(Catalog d,string mode){
+    static void CheckSpikeWeapons(Catalog d,Planner plan,string mode){
         var left=new Item{id="d25-left",name="D25 left",slot=4,pool="One-Handed_Sword",lines=new[]{
             "178 - 178 физического урона","500 показателя крита","1.5 скорости атаки",
             "Добавляет 36 - 46 ед. физического урона к предмету","Добавляет 125 - 166 ед. урона холодом к предмету",
@@ -208,6 +207,9 @@ partial class Planner {
             Near(supported.Packets.Where(p=>p.Phase==0).Sum(p=>p.Result.Dps)*2,32688.542359002706,"main hand first");
             Near(supported.Packets.Where(p=>p.Phase==1).Sum(p=>p.Result.Dps)*2,35026.62388358497,"off hand first");
             Near(supported.Stats["dps"],(32688.542359002706+35026.62388358497)/2,"neutral estimate averages both possible phases");
+            var phases=Find<TextBlock>(plan.DamageTrace(supported)).Single(text=>text.Text.StartsWith("Dual Onslaught · вклад фазы"));
+            Assert(phases.Text.Contains(Format(32688.542359002706/2)+" DPS")&&
+                phases.Text.Contains(Format(35026.62388358497/2)+" DPS"),"phase text displays the applied DPS contribution once");
             Assert(supported.Unknown.Any(x=>x.Contains("Willpower"))&&supported.Unknown.Any(x=>x.Contains("теней")),"conditional support effects remain unresolved");
             b.scenario=new DamageScenario{sources=new[]{new DamageSource{slot=0,skillId="Frost_Spike",mode=DamageSource.Independent,amount=4}}};
             var measured=DamageCalculator.Evaluate(d,b)[0].Scenario.Sources.Single().Damage;
@@ -339,9 +341,7 @@ partial class Planner {
         ui.damage.ss14=null;ui.damage.rate=2;ui.damage.damage[2]=new DamageRange{min=50,max=50};
         plan.SelectBuild(bullet);plan.SelectBuild(ui);plan.UpdateLayout();
         Near(DamageCalculator.Evaluate(d,ui)[0].Stats["dps"],100,"same skill with old detailed profile remains manual");
-        Find<Button>(plan).First(x=>Find<TextBlock>(x).Any(t=>t.Text=="Настройки и расчёт  →"))
-            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        plan.UpdateLayout();
+        ClickTag(plan,"dps-open-report");ClickTag(plan,"dps-report-settings");
         Find<CheckBox>(plan).Single(x=>x.Tag as string=="dps-ss14").IsChecked=true;
         plan.UpdateLayout();
         Find<TextBox>(plan).Single(x=>x.Tag as string=="ss14-projectiles").Text="2";

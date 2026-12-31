@@ -43,9 +43,18 @@ static class AdviceQuality {
     internal static string Scenario(Build build,AdviceOptions options){
         var inputs=(Dictionary<string,object>)Storage.Json.DeserializeObject(Storage.Json.Serialize(build));
         foreach(var key in new[]{"id","name","notes","rulesSourceBuildId"})inputs.Remove(key);
+        if(build.manaMeasurement==null)inputs.Remove("manaMeasurement");
+        inputs.Remove("steamBaseline");
+        inputs.Remove("variantRootId");
+        var passiveGaps=PassiveCoverage.Ordered(build.passiveCoverage);
+        if(passiveGaps==null)inputs.Remove("passiveCoverage");
+        else inputs["passiveCoverage"]=Storage.Json.DeserializeObject(Storage.Json.Serialize(passiveGaps));
         var scenario=inputs["scenario"] as Dictionary<string,object>;
         if(scenario!=null)scenario.Remove("measurement");
-        var plan=Storage.Json.DeserializeObject(Storage.Json.Serialize(options));
+        var plan=(Dictionary<string,object>)Storage.Json.DeserializeObject(Storage.Json.Serialize(options));
+        if(options.GearAlternatives==null)plan.Remove("GearAlternatives");
+        if(options.OwnedPact==null){plan.Remove("OwnedPact");plan.Remove("PactSlot");}
+        if(!options.TargetStage.HasValue)plan.Remove("TargetStage");
         return DamageScenario.Hash(Storage.Json.Serialize(DamageScenario.Canonical(new object[]{inputs,plan})));
     }
 
@@ -60,12 +69,12 @@ static class AdviceQuality {
 
     internal static bool BudgetConfirmed(AdviceOptions options,AdviceProposal proposal){
         return options.Budget>=0&&proposal.Points<=options.FreePoints&&proposal.Steps.All(step=>
-            step.Rule==AdviceStep.TalentRule||options.UseOwned&&(step.Rule==AdviceStep.SupportRule||step.Rule==AdviceStep.GearRule));
+            step.Rule==AdviceStep.TalentRule||options.UseOwned&&(step.Rule==AdviceStep.SupportRule||step.Rule==AdviceStep.GearRule||step.Rule==AdviceStep.PactRule));
     }
 
     internal static bool HasSource(Build build,AdviceProposal proposal){
         return BuildRules.Id(build)==BuildRules.Ss14&&proposal.Steps.Length>0&&proposal.Steps.All(step=>
-            step.Rule==AdviceStep.TalentRule||step.Rule==AdviceStep.SupportRule||step.Rule==AdviceStep.GearRule);
+            step.Rule==AdviceStep.TalentRule||step.Rule==AdviceStep.SupportRule||step.Rule==AdviceStep.GearRule||step.Rule==AdviceStep.PactRule);
     }
 }
 }

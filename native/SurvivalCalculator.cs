@@ -60,8 +60,7 @@ static class SurvivalCalculator {
         var profile=build.survival??new SurvivalProfile();
         if(!profile.Valid()){report.Unknown.Add("Настройки защиты вне допустимых границ.");return report;}
         var totals=Rules.Collect(build,catalog);
-        foreach(var item in build.gear.Where(item=>item!=null&&item.cachedUnique!=null))
-            report.Unknown.Add("Защитные эффекты уникального предмета #"+item.cachedUnique.id+" не подтверждены.");
+        report.Unknown.AddRange(GearCoverage.ForDefense(build));
         var reserve=catalog.mechanics.CalculateReservation(build,catalog,totals);
         report.Unknown.AddRange(reserve.warnings.Distinct());
         double life=totals.V("hp"), shield=totals.V("es");

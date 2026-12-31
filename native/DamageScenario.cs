@@ -91,7 +91,7 @@ class DamageScenario {
             var skill=b.skills[source.slot];
             var profile=source.slot==0?b.damage:source.profile;
             string title="Слот "+(source.slot+1)+(skill==null?"":" · "+skill.name);
-            var row=new DamageScenarioSourceReport{Title=title,Mode=source.mode};
+            var row=new DamageScenarioSourceReport{Title=title,Mode=source.mode,Amount=source.amount};
             result.Scenario.Sources.Add(row);
             if(skill==null)row.Missing="В активном слоте отсутствует навык.";
             else if(string.IsNullOrEmpty(source.skillId))row.Missing="Профиль не привязан к навыку.";
@@ -138,6 +138,8 @@ class DamageScenario {
             }).ToArray()
         };
         var fields=SnapshotFields(input);
+        var passiveGaps=PassiveCoverage.Ordered(b.passiveCoverage);
+        if(passiveGaps!=null)fields.Add("passiveCoverage",passiveGaps);
         if(BuildRules.Id(b)!=BuildRules.Ss14)fields.Add("rulesSnapshotId",BuildRules.Id(b));
         if(b.rulesAsOf!=null)fields.Add("rulesAsOf",b.rulesAsOf);
         if(b.gearCoverage!=null&&b.gearCoverage.Any(slot=>slot!=null))
@@ -212,6 +214,7 @@ class DamageScenario {
 sealed class DamageScenarioSourceReport {
     public string Title,Missing;
     public int Mode;
+    public double? Amount;
     public DamageReport Damage;
 }
 

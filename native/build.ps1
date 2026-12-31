@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
     $framework="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
-    $exe='TorchBuild-2.21.exe'
+    $exe='TorchBuild-2.22.exe'
     $artifacts=Join-Path (Get-Location).Path '.test/interop'
     $dll='tli_talent_budget_v1.dll'
     $gameDataDb=Join-Path (Get-Location).Path '.test/game-data/heroes.sqlite'

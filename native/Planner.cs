@@ -23,13 +23,15 @@ partial class Planner : Window {
     Build b;
     int tab,branch,node;
     bool ok=true;
-    public Planner(Catalog database):this(database,new UniqueCache(Path.Combine(Storage.Folder,"unique-cache"))){}
-    internal Planner(Catalog database,UniqueCache cache,PublicBuildCache references=null){
-        db=database;lib=Storage.Open(db);
+    public Planner(Catalog database):this(database,false){}
+    internal Planner(Catalog database,bool installationCheck):this(database,new UniqueCache(Path.Combine(Storage.Folder,"unique-cache")),
+        installationCheck:installationCheck){}
+    internal Planner(Catalog database,UniqueCache cache,PublicBuildCache references=null,bool installationCheck=false){
+        db=database;lib=Storage.Open(db,!installationCheck);
         itemCache=cache;
         publicBuilds=references??new PublicBuildCache(Path.Combine(Storage.Folder,"public-builds-v1"));
 #if !TEST
-        Loaded+=async(sender,args)=>await itemCache.Refresh(false);
+        if(!installationCheck)Loaded+=async(sender,args)=>await itemCache.Refresh(false);
 #endif
         FontFamily=new FontFamily("Segoe UI");FontSize=14;Background=Paint(Bg);Foreground=Paint(Ink);
         UseLayoutRounding=true;
@@ -111,7 +113,7 @@ partial class Planner : Window {
         var logo=Row(mark,Gap(T("Torch",23,Ink,true),0,0,0,9),T("Build",23,Gold,true),Gap(T(Program.Version,14,Soft,true),0,0,0,5));
         var nav=new WrapPanel{VerticalAlignment=VerticalAlignment.Center};
         foreach(var link in new[]{Flat("Конструктор",ShowMain),Flat("Мои билды  ·  "+lib.builds.Count,LibraryView),
-                Flat("Сравнение",CompareView),Flat("Каталог",GameDataView)}){
+                Flat("Сравнение",CompareView),Flat("Каталог",GameDataView),Flat("Обновления",UpdatesView)}){
             link.Padding=new Thickness(9,9,9,9);
             nav.Children.Add(link);
         }

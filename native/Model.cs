@@ -256,12 +256,12 @@ static partial class Storage {
     public static string Folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TorchBuild","Native");
     public static string FileName {get{return Path.Combine(Folder,"builds-v6.json");}}
     public static T Clone<T>(T obj){return Json.Deserialize<T>(Json.Serialize(obj));}
-    public static Library Open(Catalog d){
+    public static Library Open(Catalog d,bool allowWrite=true){
         var source=new[]{FileName,Path.Combine(Folder,"builds-v5.json"),Path.Combine(Folder,"builds-v4.json"),Path.Combine(Folder,"builds-v3.json"),Path.Combine(Folder,"builds-2.3.json"),
             Path.Combine(Folder,"builds.json")}.FirstOrDefault(File.Exists);
         if(source==null)return new Library();
-        var lib=OpenRecoverable(source,d);
-        if(source!=FileName&&lib.Recovery==null)Save(lib);
+        var lib=OpenRecoverable(source,d,allowWrite);
+        if(allowWrite&&source!=FileName&&lib.Recovery==null)Save(lib);
         return lib;
     }
     public static void Save(Library lib){

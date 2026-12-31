@@ -103,6 +103,11 @@ partial class Planner {
         foreach(var a in d.support)Portraits.Value.Get(SupportIconKey(a.name));
         Console.WriteLine("OK all portraits and skills");
         plan.Show();Shot(plan,"start");
+        Press(plan,"Обновления");
+        Assert(Find<TextBlock>(plan).Any(text=>text.Text.StartsWith("Переносная копия.",StringComparison.Ordinal))&&
+            Find<Button>(plan).Any(button=>button.Content as string=="Открыть выпуски GitHub"),"portable Updates view");
+        Press(plan,"Конструктор");
+        Console.WriteLine("OK WPF Updates navigation and portable installer action");
         var hero=Find<Button>(plan).First(btn=>Find<TextBlock>(btn).Any(t=>t.Text=="Джемма"));
         hero.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));plan.UpdateLayout();
         Press(plan,"Создать билд");

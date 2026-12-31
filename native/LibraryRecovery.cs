@@ -25,7 +25,7 @@ static partial class Storage {
         public Library library;
     }
 
-    static Library OpenRecoverable(string source,Catalog catalog){
+    static Library OpenRecoverable(string source,Catalog catalog,bool allowWrite){
         byte[] bytes=File.ReadAllBytes(source);
         string hash=ContentHash(bytes);
         var recovery=new LibraryRecovery{source=Path.GetFileName(source),sha256=hash,
@@ -71,7 +71,7 @@ static partial class Storage {
         if(!pending&&recovery.rootIssue==null&&rejected.Count==0)return library;
         recovery.rejected=rejected.ToArray();
         library.Recovery=recovery;
-        if(!recovery.Blocked){
+        if(allowWrite&&!recovery.Blocked){
             try{SaveRecovery(library);}
             catch(Exception e){
                 if(!FileError(e))throw;

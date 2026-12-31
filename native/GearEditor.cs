@@ -29,7 +29,10 @@ partial class Planner : Window {
         changeSlot.SelectionChanged+=(sender,args)=>{if(changeSlot.SelectedIndex>=0)EditGear(changeSlot.SelectedIndex);};
         var breadcrumb=Row(Flat("←  К билду",ShowMain),Gap(T("Снаряжение",20,Ink,true),0,18,0,9),changeSlot);
         var coverage=b.gearCoverage==null?null:b.gearCoverage[pos];
+        var spike=pos==4?b.skills.Take(5).FirstOrDefault(skill=>DamageSkills.Id(db,skill)==DamageSkills.FrostSpike):null;
+        var weaponNotice=spike==null?null:T(DamageCalculator.SpikeWeaponRequirement,13,Soft);
         var heading=Gap(Stack(Split(breadcrumb,Row(T(b.Hero(db)[0]+"   ·   Ур. "+b.level,14,Soft),Gap(Pic(Avatar(b.hero,b.trait),40),0,0,0,12))),
+            weaponNotice==null?null:Gap(weaponNotice,7),
             coverage==null?null:Gap(T("Пропуски импорта · "+coverage.Length+
                 ". При установке выбранного предмета его характеристики считаются подтверждёнными.",12,Gold),7)),0,0,14);
         if(coverage!=null)heading.ToolTip=string.Join("\n",coverage.Select(issue=>GearCoverage.Describe(pos,issue)).Distinct());
@@ -52,7 +55,8 @@ partial class Planner : Window {
         var scroller=Scroll(details);
         var difference=T("",13,Green,true);
         var fields=new List<TextBox>();
-        var saved=Rules.Totals(b,db);
+        var saved=DamageCalculator.Evaluate(db,b)[0];
+        string savedWeaponIssue=DamageCalculator.SpikeWeaponIssue(db,spike,orig);
         bool busy=false;
         if(draft!=null&&draft.refId!=null)editors[draft.refId]=draft;
         var panel=new ContentControl{Content=scroller,HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Stretch};
@@ -70,14 +74,20 @@ partial class Planner : Window {
             warn("");
         };
         Action compare=()=>{
+            string weaponIssue=DamageCalculator.SpikeWeaponIssue(db,spike,draft);
+            if(weaponNotice!=null){
+                weaponNotice.Text=weaponIssue??DamageCalculator.SpikeWeaponRequirement;
+                weaponNotice.Foreground=Paint(weaponIssue==null?Soft:Red);
+            }
             string rulesIssue=BuildRules.CalculationIssue(b);
             if(rulesIssue!=null){difference.Text=rulesIssue;return;}
             var plan=Storage.Clone(b);plan.SetGear(pos,draft);
             if(draft!=null&&draft.IsTwoHanded(db))plan.SetGear(9,null);
-            var next=Rules.Totals(plan,db);
+            var next=DamageCalculator.Evaluate(db,plan)[0];
             var changes=new List<string>();
             foreach(string k in new[]{"dps","flat","hp","armor","es","evade","mana","fire","cold","light","decay","str","dex","int","rate","multi","critRating","inc"}){
-                double delta=next.V(k)-saved.V(k);
+                if(k=="dps"&&(!next.Dps.HasValue||!saved.Dps.HasValue||weaponIssue!=null||savedWeaponIssue!=null))continue;
+                double delta=next.Stats.V(k)-saved.Stats.V(k);
                 if(Math.Abs(delta)>.001)changes.Add(Rules.Names[k]+" "+(delta>0?"+":"")+Format(delta));
             }
             difference.Text=changes.Count>0?string.Join("    ·    ",changes.Take(5)):"Без изменений в расчётных показателях";
@@ -123,6 +133,12 @@ partial class Planner : Window {
             if(draft.IsTwoHanded(db)&&b.gear[9]!=null)page.Children.Add(Gap(T("Двуручное оружие снимет предмет из второй руки.",13,Gold)));
             var basePanel=Stack(T("База   ·   "+basis.name,15,Ink,true));
             foreach(string line in basis.lines)basePanel.Children.Add(Gap(T(line,14,"#91C6FC"),3));
+            if(draft.compendiumRolls!=null){
+                basePanel.Children.Add(Gap(T("Подтверждённые свойства Oathkeeper из публичного гайда",13,Gold),7));
+                foreach(var line in PublicGuideImport.CompendiumRollLines(draft))basePanel.Children.Add(Gap(T(line,14,"#91C6FC"),3));
+                page.Children.Add(basePanel);
+                return;
+            }
             if(basis.lines.Length==0)basePanel.Children.Add(T("Нет встроенных числовых свойств",13,Soft));
             if(BuildRules.Id(b)==BuildRules.Ss13&&basis.slot==4&&!item.gold){
                 var rarity=Combo(new[]{"Неизвестна","Редкое (фиолетовое)","Другая редкость"},

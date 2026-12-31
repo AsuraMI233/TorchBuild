@@ -56,11 +56,16 @@ partial class Planner {
             TalentPlan.TryAllocate(left,d,0,AvailableNode(left,d,0),1),"comparison fixture with spent point");
         plan.SelectBuild(right);
         plan.SelectBuild(left);
+        plan.tab=3;plan.ShowMain();plan.UpdateLayout();
+        var talentLabels=Find<TextBlock>(plan).Select(x=>x.Text).ToArray();
+        Assert(talentLabels.Contains("Лимит плана")&&talentLabels.Any(text=>text.Contains("Остаток плана 1"))&&
+            talentLabels.Contains(TalentPointsHelp),"talents distinguish their plan from actual points");
         plan.CompareView();plan.UpdateLayout();
         Assert(TalentBudget.LastBatchSize==2&&TalentBudget.LastNativeBatchSize==(mode=="native"?2:0),
             "comparison must evaluate two builds in one call");
         var labels=Find<TextBlock>(plan).Select(x=>x.Text).ToArray();
-        Assert(labels.Contains("Очки талантов")&&labels.Contains("1 / 2")&&labels.Contains("0 / 8")&&labels.Contains("+7"),
+        Assert(labels.Contains("Распределено в плане")&&labels.Contains("Лимит плана")&&labels.Contains("Остаток плана")&&
+            labels.Contains("2")&&labels.Contains("8")&&labels.Contains("+7")&&labels.Contains(TalentPointsHelp),
             "comparison shows both budgets and remaining delta");
         Console.WriteLine("OK WPF comparison uses one two-build budget batch ("+mode+")");
     }

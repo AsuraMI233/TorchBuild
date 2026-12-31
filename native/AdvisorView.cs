@@ -17,7 +17,7 @@ partial class Planner {
         var target=Combo(new[]{"По текущему этапу"}.Concat(AdviceStages));target.Tag="advice-target-stage";
         var goal=Combo(new[]{"Урон","Выживаемость","Зачистка"});goal.Tag="advice-goal";
         var mode=Combo(new[]{"Только свободные очки","Очки и свои компоненты"},1);mode.Tag="advice-mode";
-        var free=Input("0",5);free.Tag="advice-points";
+        var free=Input("",10);free.Tag="advice-points";
         var budget=Input("0",10);budget.Tag="advice-budget";
         var mainLock=DamageToggle("Закрепить основной навык и его поддержки",false,value=>{});
         mainLock.Tag="advice-lock-skill";
@@ -58,24 +58,30 @@ partial class Planner {
             Gap(Field("Камень поддержки",support),0,8),Gap(Field("Поддерживаемый навык",skill),0,8),
             Field("Уровень камня",level)),8),
             Gap(Field("Предмет с сохранёнными свойствами",gearChoice),8),Gap(alternatives,4),
-            Gap(Row(Gap(Field("Боевой питомец из библиотеки",petChoice),0,8),Field("Слот",petSlot)),8),Gap(owned,7));
+            Gap(Col(new double[]{1.5,1},Gap(Field("Боевой питомец из библиотеки",petChoice),0,8),Field("Слот",petSlot)),8),Gap(owned,7));
         var outcome=Stack();
         string limitation=BuildRules.CalculationIssue(source);
         var sourceReserve=db.mechanics.CalculateReservation(source,db,Rules.Collect(source,db));
         var status=T(limitation??"",13,Gold);
         status.Tag="advice-status";
         var remaining=TalentPlan.Evaluate(source)[0].Remaining;
+        var pointsStatus=T("",12,Soft);pointsStatus.Tag="advice-points-status";
+        string pointRange="Укажите подтверждённые свободные очки от 0 до "+remaining+".";
         var check=B("Подобрать варианты",()=>{
             outcome.Children.Clear();status.Text="";
-            int points,cash=0;
-            if(!int.TryParse(free.Text,out points)||points<0||points>remaining||
-                budget.Text.Trim()!=""&&(!int.TryParse(budget.Text,out cash)||cash<0)){
-                status.Text="Укажите подтверждённые свободные очки от 0 до "+remaining+" и неотрицательный бюджет.";
+            int? points=ConfirmedAdvicePoints(free.Text,remaining);
+            int cash=0;
+            if(!points.HasValue&&!string.IsNullOrWhiteSpace(free.Text)){
+                status.Text=pointRange;
+                return;
+            }
+            if(budget.Text.Trim()!=""&&(!int.TryParse(budget.Text,out cash)||cash<0)){
+                status.Text="Укажите неотрицательный бюджет.";
                 return;
             }
             var options=new AdviceOptions{Stage=(AdviceStage)stage.SelectedIndex,Goal=(AdviceGoal)goal.SelectedIndex,
                 TargetStage=target.SelectedIndex>0?(AdviceStage?)(target.SelectedIndex-1):null,
-                UseOwned=mode.SelectedIndex==1,FreePoints=points,Budget=budget.Text.Trim()==""?(int?)null:cash,
+                UseOwned=mode.SelectedIndex==1,FreePoints=points??0,Budget=budget.Text.Trim()==""?(int?)null:cash,
                 LockMain=mainLock.IsChecked==true,LockedSlots=locks.Select(toggle=>toggle.IsChecked==true).ToArray()};
             if(options.UseOwned&&(support.SelectedIndex>0||gearChoice.SelectedIndex>0||petChoice.SelectedIndex>0)&&owned.IsChecked!=true){
                 status.Text="Подтвердите наличие выбранных компонентов.";return;
@@ -120,6 +126,9 @@ partial class Planner {
         check.Tag="advice-evaluate";check.IsEnabled=limitation==null;
         Action invalidate=()=>{
             outcome.Children.Clear();status.Text=limitation??"";
+            int? points=ConfirmedAdvicePoints(free.Text,remaining);
+            pointsStatus.Text=points.HasValue?"Подтверждённые свободные очки: "+points.Value+".":
+                string.IsNullOrWhiteSpace(free.Text)?"Свободные очки неизвестны. Для талантов используется 0.":pointRange;
             components.Visibility=mode.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;
         };
         foreach(var selector in new[]{stage,target,goal,mode,support,skill,level,gearChoice,petChoice,petSlot})
@@ -129,24 +138,34 @@ partial class Planner {
             toggle.Checked+=(sender,args)=>invalidate();
             toggle.Unchecked+=(sender,args)=>invalidate();
         }
-        var controls=Stack(Sub("Исходные условия"),Gap(Col(new double[]{1,1,1,1},Gap(Field("Текущий этап",stage),0,10),
-            Gap(Field("Целевой этап",target),0,10),
-            Gap(Field("Цель",goal),0,10),Field("Режим действий",mode)),7),
-            Gap(Col(new double[]{1,1},Gap(Field("Свободные очки из игры",free),0,10),Field("Бюджет покупок, ед.",budget)),8),
-            Gap(T("Остаток плана — "+remaining+". Введите только очки, которые уже получены в игре. Пустой бюджет означает неизвестную сумму.",12,Soft),5),
-            Gap(mainLock,9),Gap(locked,7),components,Gap(check,12));
+        var advanced=new Expander{Header="Расширенные параметры",Tag="advice-advanced",Foreground=Paint(Ink),
+            Content=Stack(Gap(Col(new double[]{1,1,1},Gap(Field("Целевой этап",target),0,8),
+                Gap(Field("Режим действий",mode),0,8),Field("Бюджет покупок, ед.",budget)),8),
+                Gap(T("Пустой бюджет означает неизвестную сумму.",12,Soft),5),
+                Gap(mainLock,9),Gap(locked,7),components)};
+        var controls=Stack(Col(new double[]{1,1,1},Gap(Field("Текущий этап",stage),0,10),
+            Gap(Field("Цель",goal),0,10),Field("Свободные очки из игры",free)),
+            Gap(pointsStatus,6),Gap(T("Остаток плана — "+remaining+". Свободные очки сверяйте в игре.",12,Soft),4),
+            Gap(check,10),Gap(advanced,10));
+        invalidate();
         int cachedSlot=Array.FindIndex(source.gear,item=>item!=null&&item.cachedUnique!=null);
         var cacheLink=cachedSlot<0?null:Flat("Проверить справочный предмет #"+source.gear[cachedSlot].cachedUnique.id,
             ()=>ShowUniqueLookup(cachedSlot,AdviceView));
         if(cacheLink!=null)cacheLink.Tag="advice-unique-cache";
         var root=Stack(Split(T("Советы по билду",24,Ink,true),Flat("К билду",ShowMain)),
             Gap(T(source.name+" · "+BuildRules.Season(BuildRules.Id(source)),14,Soft),5),
+            Gap(Box(controls,14),12),
             Gap(T(ManaReserveMeasurement.Status(source,sourceReserve),13,Soft),6),
             sourceReserve.CostIssue==null?null:Gap(T("Резерв жизни и полный состав пассивных эффектов не подтверждены. "+
                 sourceReserve.CostIssue,13,Gold),5),
-            Gap(Box(controls,14),12),Gap(status,8),outcome,Gap(PublicExamples(source,stage,goal,budget),12));
+            Gap(status,8),outcome,Gap(PublicExamples(source,stage,goal,budget),12));
         if(cacheLink!=null)root.Children.Insert(3,Gap(cacheLink,6));
         Page(root);
+    }
+
+    static int? ConfirmedAdvicePoints(string input,int remaining){
+        int value;
+        return int.TryParse(input.Trim(),NumberStyles.None,CultureInfo.InvariantCulture,out value)&&value<=remaining?(int?)value:null;
     }
 
     FrameworkElement AdviceNextAction(Build source,AdviceOptions options){

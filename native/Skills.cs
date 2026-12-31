@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
@@ -16,7 +17,8 @@ namespace TorchBuild {
 partial class Planner : Window {
 
     BitmapSource Ability(string name,bool passive){
-        return Portraits.Value.Get((passive?"passive":"active")+name);
+        string key=(passive?"passive":"active")+name;
+        return name==DamageCalculator.TrogMageName&&!Portraits.Value.Map.ContainsKey(key)?null:Portraits.Value.Get(key);
     }
     static string SupportIconKey(string name){
         return name==DamageSkills.ResonanceName?"activeПылающий снаряд":"support"+name;
@@ -43,13 +45,13 @@ partial class Planner : Window {
         row.AppendChild(text);
         return new DataTemplate{VisualTree=row};
     }
-    FrameworkElement Skills(bool full){
+    FrameworkElement Skills(bool full,bool includeMain=true){
         var p=Stack(Split(T("Навыки",18,Ink,true),full?null:Flat("Все  ↗",()=>{tab=2;ShowMain();})));
         if(b.passiveCoverage!=null&&b.passiveCoverage.Length>0)
             p.Children.Add(Gap(T("Проверьте пассивные слоты: "+string.Join(", ",b.passiveCoverage.Select(issue=>issue.slot-4).Distinct()),12,Gold),5));
         var slots=full?new[]{5,6,7,8,0,1,2,3,4}:Enumerable.Range(0,9);
         foreach(int i in slots){
-            var skill=b.skills[i];
+            if(i==0&&!includeMain)continue;
             if(i==0||i==1||i==5)p.Children.Add(Sub(i==0?"Основной навык":i==1?"Активные навыки":"Пассивные навыки"));
             if(i==5&&!full){
                 var row=new UniformGrid{Columns=4};
@@ -58,18 +60,30 @@ partial class Planner : Window {
                     var small=B(passive==null?(object)T("+",20,Soft):Pic(Ability(passive.name,true),42),()=>EditSkill(slot));
                     small.Height=58;small.Padding=new Thickness(3);
                     small.ToolTip=passive==null?"Добавить навык":passive.name;
+                    AutomationProperties.SetName(small,"Пассивный слот "+(n-4)+": "+(passive==null?"добавить навык":passive.name));
                     row.Children.Add(Gap(small,0,6));
                 }
                 p.Children.Add(row);break;
             }
-            UIElement img=skill==null?(UIElement)T("+",20,Soft):Pic(Ability(skill.name,i>=5),42);
-            var info=skill==null?T(i==0?"Выбрать навык":"Добавить навык",14,i==0?Gold:Soft):
-                (FrameworkElement)Stack(T(skill.name,14,i==0?Gold:Ink,true),T(full?string.Join("  ·  ",skill.links.Where(l=>l!=null).Select(l=>db.mechanics.Find(l.id).name+" "+(l.level.HasValue?l.level.ToString():"?"))):"Поддержка  "+skill.links.Count(l=>l!=null)+" / 5",12,Soft));
-            var btn=Tile(Col(new double[]{0,1,0},img,Gap(info,0,4,0,11),skill==null?null:T("Ур. "+skill.level,12,Soft)),()=>EditSkill(i),i==0);
-            btn.MinHeight=59;
-            p.Children.Add(Gap(btn,0,0,6));
+            p.Children.Add(Gap(SkillTile(i,full),0,0,6));
         }
         return Box(p,15);
+    }
+    Button SkillTile(int slot,bool full){
+        var skill=b.skills[slot];
+        bool main=slot==0;
+        UIElement img=skill==null?(UIElement)T("+",20,Soft):Pic(Ability(skill.name,slot>=5),42);
+        var info=skill==null?T(main?"Выбрать навык":"Добавить навык",14,main?Gold:Soft):
+            (FrameworkElement)Stack(T(skill.name,14,main?Gold:Ink,true),T(full?string.Join("  ·  ",skill.links.Where(l=>l!=null)
+                .Select(l=>db.mechanics.Find(l.id).name+" "+(l.level.HasValue?l.level.ToString():"?"))):
+                "Поддержка  "+skill.links.Count(l=>l!=null)+" / 5",12,Soft));
+        var button=Tile(Col(new double[]{0,1,0},img,Gap(info,0,4,0,11),skill==null?null:T("Ур. "+skill.level,12,Soft)),
+            ()=>EditSkill(slot),main);
+        button.MinHeight=59;
+        button.Tag="skill-slot-"+slot;
+        string label=main?"Основной навык":slot<5?"Активный слот "+(slot+1):"Пассивный слот "+(slot-4);
+        AutomationProperties.SetName(button,label+": "+(skill==null?"выбрать навык":skill.name));
+        return button;
     }
     void EditSkill(int pos){
         var w=Popup(pos==0?"Основной навык":pos<5?"Активный навык":"Пассивный навык",945,720);
@@ -86,6 +100,10 @@ partial class Planner : Window {
             if(draft==null){side.Content=T("Выберите навык слева.",15,Soft);return;}
             var def=source.First(s=>s.name==draft.name);
             var p=Stack(Col(new double[]{0,1},Pic(Ability(def.name,pos>=5),61),Gap(Stack(T(def.name,18,Gold,true),T(def.tags,13,Soft)),0,0,0,13)));
+            if(DamageSkills.Id(db,draft)==DamageSkills.FrostSpike){
+                string weaponIssue=DamageCalculator.SpikeWeaponIssue(db,draft,b.gear[4]);
+                p.Children.Add(Gap(T(weaponIssue??DamageCalculator.SpikeWeaponRequirement,13,weaponIssue==null?Soft:Red),8));
+            }
             var lv=Combo(Enumerable.Range(1,20).Select(n=>n.ToString()),draft.level-1);
             bool whirl=draft.name=="Водоворот"&&pos==0;
             if(whirl)draft.factor=Rules.Whirl[draft.level-1];
@@ -114,6 +132,11 @@ partial class Planner : Window {
                 };
                 lvSupport.SelectionChanged+=(sender,e)=>{if(draft.links[k]!=null)draft.links[k].level=lvSupport.SelectedIndex==0?(int?)null:lvSupport.SelectedIndex;};
                 p.Children.Add(Gap(Col(new double[]{1,-100},Gap(c,0,8),lvSupport),0,0,7));
+                var special=old!=null&&old.name==draft.name?GuideSupports.For(b,pos).FirstOrDefault(link=>link.position==k):null;
+                if(special!=null&&current==null&&!confirmedEmpty.Contains(k)){
+                    p.Children.Add(T("Особая поддержка "+(k+1)+" · "+GuideSupports.Describe(special),12,Gold));
+                    p.Children.Add(Gap(Flat("Снять особую поддержку",()=>{confirmedEmpty.Add(k);paint();}),0,0,7));
+                }
                 var gap=gaps.FirstOrDefault(issue=>issue.support==k);
                 if(gap!=null&&old!=null&&old.name==draft.name&&
                     (current==null||old.links[k]!=null&&old.links[k].id==current.id)){
@@ -159,6 +182,8 @@ partial class Planner : Window {
         },"Сохранить",clear)),20,20,20,20);
         w.ShowDialog();
     }
+    const string TalentPointsHelp="Лимит плана задаётся в TorchBuild. Остаток плана равен лимиту минус распределённые очки. Свободные очки сверяйте в игре.";
+
     FrameworkElement Talents(){
         var t=b.trees[branch];
         var bar=new UniformGrid{Columns=4};
@@ -188,9 +213,9 @@ partial class Planner : Window {
             Commit();
         };
         budget.KeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.Enter){e.Handled=true;applyBudget();}};
-        var limits=Stack(T("Израсходовано / доступно  "+spent+" / "+b.talentBudget+"   ·   Осталось "+remaining,14,Gold,true),
+        var limits=Stack(T("Распределено "+spent+" · Остаток плана "+remaining,14,Gold,true),
             Gap(Row(T("Лимит плана",13,Soft),Gap(budget,0,8,0,10),B("Применить",applyBudget)),8),
-            budgetMessage);
+            budgetMessage,Gap(T(TalentPointsHelp,12,Soft),6));
         var p=Stack(T("Таланты",19,Ink,true),Gap(Box(limits,11),10),Gap(bar,14));
         if(TalentPlan.HasLegacySelection(b))
             p.Children.Add(Gap(T("Выбор панелей перенесён из старого билда. При замене действуют текущие правила.",12,Gold),7));

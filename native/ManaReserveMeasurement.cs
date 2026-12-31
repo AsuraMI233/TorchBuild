@@ -52,6 +52,9 @@ sealed class ManaReserveMeasurement {
         var fields=(System.Collections.Generic.Dictionary<string,object>)Storage.Json.DeserializeObject(Storage.Json.Serialize(inputs));
         var gaps=PassiveCoverage.Ordered(build.passiveCoverage);
         if(gaps!=null)fields.Add("passiveCoverage",gaps);
+        var special=build.compendiumSupports==null?new GuideSupport[0]:build.compendiumSupports
+            .Where(support=>support.slot>=5).OrderBy(support=>support.slot).ThenBy(support=>support.position).ToArray();
+        if(special.Length>0)fields.Add("compendiumSupports",special.Select(support=>new{support.slot,support.position,support.id}).ToArray());
         return DamageScenario.Hash(Storage.Json.Serialize(DamageScenario.Canonical(fields)));
     }
 

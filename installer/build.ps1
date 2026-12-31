@@ -1,11 +1,12 @@
-param([string]$PackageDir='dist/torchbuild-2.22',[switch]$Test,[switch]$Live)
+param([string]$PackageDir='dist/torchbuild-2.22.1',[switch]$Test,[switch]$Live,
+    [string]$PreviousPackageDir='dist/torchbuild-2.22')
 $ErrorActionPreference='Stop'
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
     $framework="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
     $csc=Join-Path $framework 'csc.exe'
-    $version='2.22.0'
-    $app='TorchBuild-2.22.exe'
+    $version='2.22.1'
+    $app='TorchBuild-2.22.1.exe'
     $package=(Resolve-Path -LiteralPath $PackageDir).Path
     $zip=Join-Path $package "TorchBuild-$version-win-x64.zip"
     $files=@($app,'tli_talent_budget_v1.dll','data/heroes.sqlite','data/patches.sqlite')
@@ -43,8 +44,15 @@ try {
         & $csc @options '/target:exe' "/out:$harness" @shared 'installer\ShellInstall.cs' 'installer\InstallTests.cs'
         if($LASTEXITCODE -ne 0){throw 'Installer tests compilation failed'}
         if($Test){
-            $previous=(Resolve-Path -LiteralPath 'dist/torchbuild-2.21').Path
-            & $harness $setup $zip $previous
+            $previous=(Resolve-Path -LiteralPath $PreviousPackageDir).Path
+            $previousSetup=Join-Path $previous 'Setup.exe'
+            $previousZip=Join-Path $previous 'TorchBuild-2.22.0-win-x64.zip'
+            # https://github.com/AsuraMI233/TorchBuild/releases/tag/v2.22.0
+            if((Get-FileHash -LiteralPath $previousSetup -Algorithm SHA256).Hash -ne 'e6ace2cb3dff800fb98a0db5fb28579f3cfb991a66577c8895eeebb838e93fc1' -or
+                (Get-FileHash -LiteralPath $previousZip -Algorithm SHA256).Hash -ne '83e28571f882d57e9d679d01e78daf50239e23161f26f832917e5522d7d2ed1d'){
+                throw 'PreviousPackageDir must contain the published 2.22.0 Setup.exe and ZIP'
+            }
+            & $harness $setup $zip $previousSetup $previousZip
             if($LASTEXITCODE -ne 0){throw 'Installer tests failed'}
         }
         if($Live){

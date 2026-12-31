@@ -199,6 +199,10 @@ partial class Planner {
         Assert(saved.id!=reopened.id&&reopened.pacts[1].rankUnknown&&reopened.pacts[2].allocationUnknown&&reopened.pacts[4].rankUnknown,
             "save, open and JSON import preserve unknown flags");
         ClickTag(plan,"nav-pacts");
+        Assert(Find<TextBlock>(PactControl<Button>(plan,"pact-slot-2")).Any(text=>text.Text.Contains("ранг неизвестен"))&&
+            Find<TextBlock>(PactControl<Button>(plan,"pact-slot-3")).Any(text=>text.Text.Contains("боевые очки неизвестны"))&&
+            Find<TextBlock>(PactControl<Button>(plan,"pact-slot-5")).Any(text=>text.Text.Contains("ранг неизвестен")),
+            "pet slot cards show unknown rank and points from a partial Steam import");
         ClickTag(plan,"pact-slot-5");
         Assert(Find<ComboBox>(plan).Single(control=>control.Tag as string=="pact-rank").SelectedIndex==-1&&
             !Find<TextBlock>(plan).Any(text=>(text.Tag as string??"").StartsWith("pact-effect-")),
@@ -351,7 +355,8 @@ partial class Planner {
         Assert(Rules.Totals(build,catalog).OrderBy(pair=>pair.Key).SequenceEqual(
             Rules.Totals(noReference,catalog).OrderBy(pair=>pair.Key)),"reference item is absent from calculations");
         Assert(build.skills[2].links[2].id=="Extended_Duration"&&build.skills[5].links[0]!=null&&
-            build.notes.Contains("Проверка тегов её не подтверждает"),"pending support and passive links survive validation");
+            catalog.mechanics.CanSupport(build.skills[2],"Extended_Duration",2,build,2)&&
+            !build.notes.Contains("Проверка тегов её не подтверждает"),"SS14 duration compatibility confirms the imported link");
         var installed=build.progress.memories[1];
         Assert(build.progress.selected.SequenceEqual(new[]{"1510011"})&&installed.rank==2&&
             installed.rolls[0].id=="402150201"&&installed.rolls[1].values.Length==0,"memory base, fixed numeric roll and threshold");

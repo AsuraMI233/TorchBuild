@@ -62,7 +62,7 @@ static class BuildMigration {
         if(!build.Check(d))throw new InvalidDataException("Неверная структура билда.");
         return RestoreSteamProfile(build,d,version);
     }
-    static Build RestoreSteamProfile(Build build,Catalog d,int version){
+    internal static Build RestoreSteamProfile(Build build,Catalog d,int version){
         if(version==6&&!build.summaryExplicit&&BuildRules.CalculationIssue(build)==null&&
             build.baseMode=="automatic"&&build.damage==null&&SteamLogSnapshot.HasNotesMarker(build.notes)&&
             DamageSkills.Id(d,build.skills[0])==DamageSkills.FrostSpike)build.damage=DamageSkills.ImportedSpikeProfile(d,build);

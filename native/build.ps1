@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
     $framework="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
-    $exe='TorchBuild-2.22.exe'
+    $exe='TorchBuild-2.22.1.exe'
     $artifacts=Join-Path (Get-Location).Path '.test/interop'
     $dll='tli_talent_budget_v1.dll'
     $gameDataDb=Join-Path (Get-Location).Path '.test/game-data/heroes.sqlite'
@@ -28,7 +28,7 @@ try {
         '/resource:native\portraits.zip,portraits.zip','/resource:native\Theme.xaml,Theme.xaml','/resource:native\catalog.gz,catalog.gz',
         '/r:System.IO.Compression.dll','/resource:native\items.zip,items.zip',
         '/resource:native\pactspirits.gz,pactspirits.gz','/resource:native\destinies.gz,destinies.gz',
-        '/resource:native\steam-ids.json,steam-ids.json',
+        '/resource:native\steam-ids.json,steam-ids.json','/resource:native\public-guide-ids.json,public-guide-ids.json',
         '/resource:tools\game_data\patches-ss13-ss14.json,patches.json',
         '/resource:native\mechanics.json,mechanics.json','/resource:native\hero.gz,hero.gz','/resource:native\traits.zip,traits.zip')
     foreach($lib in 'PresentationCore','PresentationFramework','WindowsBase'){

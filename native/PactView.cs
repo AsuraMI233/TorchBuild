@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 
@@ -13,9 +14,14 @@ partial class Planner {
         var search=Input("");search.Tag="pact-search";
         var category=Combo(new[]{"Все категории","Боевые","Трофейные"},1);category.Tag="pact-category";
         var rarity=Combo(new[]{"Любая редкость","Магические","Редкие","Легендарные"});rarity.Tag="pact-rarity";
+        AutomationProperties.SetName(search,"Поиск питомца по имени или ID");
+        AutomationProperties.SetName(category,"Категория питомцев");
+        AutomationProperties.SetName(rarity,"Редкость питомцев");
         int[] rarities={0,2,3,100};
         var results=new ListBox{Height=260,Tag="pact-catalog"};
+        AutomationProperties.SetName(results,"Каталог питомцев");
         var slots=new StackPanel();
+        var slotButtons=new Button[draft.Length];
         var detail=new ContentControl{HorizontalContentAlignment=HorizontalAlignment.Stretch};
         var found=T("",12,Soft);
         PactDefinition[] visible=new PactDefinition[0];
@@ -36,80 +42,110 @@ partial class Planner {
             fillDetail();
         };
         fillSlots=()=>{
-            slots.Children.Clear();
-            for(int group=0;group<2;group++){
-                slots.Children.Add(Sub(group==0?"Боевые слоты":"Трофейные слоты"));
-                var row=new UniformGrid{Columns=3};
-                for(int pos=group*3;pos<group*3+3;pos++){
-                    int target=pos;
-                    var choice=draft[pos];
-                    var button=Tile(Stack(T("Слот "+(pos+1)+(choice==null?"":" · "+Pactspirits.RankLabel(choice)),12,Soft),
-                        Gap(T(choice==null?"Пусто":catalog.Find(choice.id).name,13),4)),()=>{
-                        slot=target;
-                        if(category.SelectedIndex!=Pactspirits.Category(slot))category.SelectedIndex=Pactspirits.Category(slot);
-                        fillSlots();
-                        fillList(draft[slot]==null?(int?)null:draft[slot].id);
-                    },slot==pos);
-                    button.Tag="pact-slot-"+(pos+1);
-                    row.Children.Add(Gap(button,0,6));
-                }
-                slots.Children.Add(row);
+            for(int pos=0;pos<draft.Length;pos++){
+                var choice=draft[pos];
+                string title=PactSlotName(pos);
+                string caption=choice==null?"Выбрать питомца":catalog.Find(choice.id).name;
+                string state=choice==null?null:Pactspirits.RankLabel(choice)+" · "+PactSlotProgress(choice,pos);
+                var button=slotButtons[pos];
+                button.Content=Stack(T(title,12,Soft),Gap(T(caption,14,Ink,true),4),
+                    state==null?null:Gap(T(state,12,choice.rankUnknown||choice.allocationUnknown?Gold:Soft),4));
+                button.Background=Paint(slot==pos?"#3B2A20":"#141923");
+                button.BorderBrush=Paint(slot==pos?"#A26030":Line);
+                AutomationProperties.SetName(button,title+": "+caption+(state==null?"":" · "+state));
             }
         };
+        for(int group=0;group<2;group++){
+            slots.Children.Add(Sub(group==0?"Боевые питомцы":"Трофейные питомцы"));
+            slots.Children.Add(Gap(T(group==0?"Боевые эффекты зависят от ранга и вложенных очков.":
+                "Трофейные узлы действуют на добычу сразу после установки.",12,Soft),0,0,6));
+            var row=new UniformGrid{Columns=3};
+            for(int pos=group*3;pos<group*3+3;pos++){
+                int target=pos;
+                var button=Tile(null,()=>{
+                    slot=target;
+                    if(category.SelectedIndex!=Pactspirits.Category(slot))category.SelectedIndex=Pactspirits.Category(slot);
+                    fillSlots();
+                    fillList(draft[slot]==null?(int?)null:draft[slot].id);
+                });
+                button.Tag="pact-slot-"+(pos+1);
+                slotButtons[pos]=button;
+                row.Children.Add(Gap(button,0,6));
+            }
+            slots.Children.Add(row);
+        }
         fillDetail=()=>{
             var installed=draft[slot];
             var selected=results.SelectedIndex<0?null:visible[results.SelectedIndex];
             var pet=selected??(installed==null?null:catalog.Find(installed.id));
             if(pet==null){
-                detail.Content=Box(T("Выберите питомца для слота "+(slot+1)+".",14,Soft),14);
+                detail.Content=Box(Stack(T(PactSlotName(slot),16,Ink,true),
+                    Gap(T("Выберите питомца в каталоге, затем установите его в этот слот.",14,Soft),6)),14);
                 return;
             }
             bool equipped=installed!=null&&installed.id==pet.id;
             var shown=equipped?installed:new PactSelection{id=pet.id};
             bool duplicate=draft.Any(choice=>choice!=null&&choice.id==pet.id)&&!equipped;
             bool fits=pet.category==Pactspirits.Category(slot);
-            var title=Stack(T(pet.name,20,Ink,true),Gap(T("#"+pet.id+" · "+
+            var title=Stack(T(PactSlotName(slot),13,Gold,true),Gap(T(pet.name,20,Ink,true),4),Gap(T("#"+pet.id+" · "+
                 (pet.category==Pactspirits.Combat?"Боевой":"Трофейный")+" · "+PactRarity(pet.rarity),13,Soft),4));
             var actions=new WrapPanel();
             if(!equipped){
-                var equip=B("Установить в слот "+(slot+1),()=>{
+                var equip=B(installed==null?"Установить в слот "+(slot+1):"Заменить питомца",()=>{
                     if(!fits||draft.Any(choice=>choice!=null&&choice.id==pet.id))return;
                     draft[slot]=new PactSelection{id=pet.id};
                     fillSlots();fillDetail();
                 },true);
                 equip.Tag="pact-equip";equip.IsEnabled=fits&&!duplicate;
+                AutomationProperties.SetName(equip,(installed==null?"Установить ":"Выбрать заменой ")+pet.name+" · "+PactSlotName(slot));
                 actions.Children.Add(Gap(equip,0,8));
                 if(!fits||duplicate)title.Children.Add(Gap(T(duplicate?"Питомец уже установлен в другом слоте.":
                     "Для этого питомца выберите слот его категории.",12,Soft),5));
             }
+            if(equipped){
+                var replace=B("Выбрать замену",()=>{
+                    category.SelectedIndex=Pactspirits.Category(slot);
+                    rarity.SelectedIndex=0;
+                    search.Clear();fillList(null);search.Focus();
+                });
+                replace.Tag="pact-replace";
+                AutomationProperties.SetName(replace,"Выбрать замену для "+pet.name+" · "+PactSlotName(slot));
+                actions.Children.Add(Gap(replace,0,8));
+            }
             if(installed!=null){
-                var remove=Flat("Снять из слота "+(slot+1),()=>{
+                var remove=Flat("Снять питомца",()=>{
                     draft[slot]=null;
                     fillSlots();fillList(null);
                 });
                 remove.Tag="pact-remove";
+                AutomationProperties.SetName(remove,"Снять "+catalog.Find(installed.id).name+" · "+PactSlotName(slot));
                 actions.Children.Add(remove);
             }
             title.Children.Add(Gap(actions,8));
             string tags=b.skills[0]==null?"":db.active.First(skill=>skill.name==b.skills[0].name).tags;
             var nodes=new ContentControl{HorizontalContentAlignment=HorizontalAlignment.Stretch};
-            Action refreshNodes=null;
-            refreshNodes=()=>nodes.Content=PactNodes(pet,shown,equipped,tags,refreshNodes);
+            Action update=null;
+            Action refreshNodes=()=>nodes.Content=PactNodes(pet,shown,equipped,tags,update);
+            update=()=>{
+                fillSlots();
+                refreshNodes();
+            };
             if(equipped){
                 var rank=Combo(Enumerable.Range(1,6).Select(i=>"C"+i),installed.rankUnknown?-1:installed.rank-1);
                 rank.Tag="pact-rank";rank.Width=100;rank.HorizontalAlignment=HorizontalAlignment.Left;
+                AutomationProperties.SetName(rank,"Ранг C1–C6 · "+pet.name);
                 rank.SelectionChanged+=(sender,args)=>{
                     if(rank.SelectedIndex<0)return;
                     installed.rank=rank.SelectedIndex+1;
                     installed.rankUnknown=false;
-                    fillSlots();refreshNodes();
+                    update();
                 };
-                title.Children.Add(Gap(Field("Ранг",rank),8));
+                title.Children.Add(Gap(Field("Ранг C1–C6",rank),8));
             }else title.Children.Add(Gap(T("Предпросмотр C1",12,Soft),6));
             refreshNodes();
             title.Children.Add(nodes);
             if(equipped&&pet.category==Pactspirits.Combat)
-                title.Children.Add(Gap(PactDestinyEditor(installed,draft,refreshNodes),12));
+                title.Children.Add(Gap(PactDestinyEditor(installed,draft,update),12));
             detail.Content=Box(title,14);
         };
         category.SelectionChanged+=(sender,args)=>fillList(null);
@@ -127,8 +163,19 @@ partial class Planner {
             Gap(Col(new double[]{1,1},Gap(category,0,6),rarity),8),Gap(found,6),Gap(results,6));
         var source=T("Каталог TLI Companion · "+catalog.patch+" rev "+catalog.revision+" · "+catalog.license,12,Soft);
         source.ToolTip=catalog.namesNotice;
-        Page(Stack(Split(T("Питомцы",24,Ink,true),Row(Gap(save,0,6),Flat("Отмена",ShowMain))),
+        var cancel=Flat("Отмена",ShowMain);cancel.Tag="pact-cancel";
+        Page(Stack(Split(T("Питомцы",24,Ink,true),Row(Gap(save,0,6),cancel)),
             Gap(source,6),Gap(slots,8),Gap(Col(new double[]{1,1.55},Gap(Box(picker,14),0,12),detail),14)));
+    }
+
+    static string PactSlotName(int slot){
+        return (slot<3?"Боевой":"Трофейный")+" слот "+(slot+1);
+    }
+
+    static string PactSlotProgress(PactSelection choice,int slot){
+        if(slot>=3)return "10 трофейных узлов активны";
+        string points=choice.allocationUnknown?"боевые очки неизвестны":"боевые очки "+choice.allocated+" / "+Pactspirits.CombatPoints;
+        return choice.destinyUnknown==null?points:points+" · Судьбы части узлов неизвестны";
     }
 
     FrameworkElement PactNodes(PactDefinition pet,PactSelection choice,bool equipped,string tags,Action refresh){
@@ -137,6 +184,7 @@ partial class Planner {
         if(pet.category==Pactspirits.Combat){
             panel.Children.Add(Sub(choice.allocationUnknown?"Боевые узлы · очки неизвестны":
                 "Боевые узлы · "+active+" / "+Pactspirits.CombatPoints));
+            panel.Children.Add(Gap(T("Очки открывают узлы по цепочке. Снятие очка освобождает и следующие узлы.",12,Soft),0,0,6));
             if(equipped&&choice.allocationUnknown){
                 var confirm=Flat("Подтвердить 0 очков",()=>{choice.allocationUnknown=false;refresh();});
                 confirm.Tag="pact-confirm-zero";
@@ -156,6 +204,12 @@ partial class Planner {
                 tile.Tag="pact-node-"+point;
                 tile.IsEnabled=equipped&&index<=active;
                 if(index<active)tile.ToolTip="Снять очки с этого узла и следующих по цепочке";
+                else if(!tile.IsEnabled){
+                    tile.ToolTip=equipped?"Сначала вложите очко в предыдущий узел цепочки.":"Сначала установите питомца.";
+                    ToolTipService.SetShowOnDisabled(tile,true);
+                }
+                AutomationProperties.SetName(tile,"Боевой узел "+point+" · "+state+
+                    (!tile.IsEnabled?" · "+(string)tile.ToolTip:""));
                 nodes.Children.Add(Gap(tile,0,4,4));
             }
             panel.Children.Add(nodes);
@@ -174,7 +228,7 @@ partial class Planner {
             foreach(var effect in pet.Node(choice.rank,point)){
                 string prefix="№"+point+" · "+state+" · ";
                 if(effect.kind==null||i>=Pactspirits.CombatPoints){
-                    var reference=T(prefix+effect.Name+PactParameters(effect),12,Soft);
+                    var reference=T(prefix+(effect.kind==null?"Эффект вне расчёта · ":"")+effect.Name+PactParameters(effect),12,Soft);
                     reference.ToolTip=effect.reason??"Эффект вне расчёта питомца";
                     other.Children.Add(reference);
                     continue;

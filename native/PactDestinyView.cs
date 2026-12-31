@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
 
@@ -13,6 +14,9 @@ partial class Planner {
         var node=new ComboBox{Tag="destiny-node"};
         var search=Input("");search.Tag="destiny-search";
         var cards=new ComboBox{Tag="destiny-card"};
+        AutomationProperties.SetName(node,"Узел Судьбы");
+        AutomationProperties.SetName(search,"Поиск Судьбы по названию или ID");
+        AutomationProperties.SetName(cards,"Карточка Судьбы");
         var issue=T("",12,Red);
         var details=new ContentControl{HorizontalContentAlignment=HorizontalAlignment.Stretch};
         DestinyCard[] matches=new DestinyCard[0];
@@ -82,6 +86,7 @@ partial class Planner {
                 layouts=Combo(PactDestinies.Layouts.Select(slots=>"Средние: "+slots.Count(type=>type==PactDestinies.Middle)+
                     " · малые: "+slots.Count(type=>type==PactDestinies.Small)),layout);
                 layouts.Tag="destiny-layout";
+                AutomationProperties.SetName(layouts,"Структура дополнительных слотов Судьбы");
                 panel.Children.Add(Gap(Field("Дополнительные слоты",layouts),6));
                 if(installed)panel.Children.Add(T("Смена структуры снимает назначения дополнительных узлов.",12,Soft));
             }else{
@@ -91,7 +96,9 @@ partial class Planner {
                     var range=card.ranges[i];
                     string label=(card.pool!=null&&i==0?Rules.Names[card.pool]:"Параметр "+(i+1))+
                         " · "+Format(range[0])+"–"+Format(range[1]);
-                    panel.Children.Add(Gap(Field(label,DamageField(rolls[i],"destiny-roll-"+i,v=>rolls[index]=v,fields,true)),6));
+                    var input=DamageField(rolls[i],"destiny-roll-"+i,v=>rolls[index]=v,fields,true,false);
+                    AutomationProperties.SetName(input,label);
+                    panel.Children.Add(Gap(Field(label,input),6));
                 }
                 if(card.kind==DestinyCard.Dual){
                     int copies=PactDestinies.ActiveCopies(db.pactspirits,page,card.id);

@@ -86,14 +86,18 @@ class DamageScenario {
         result.Stats=Rules.Collect(b,d);
         string missing=MissingConditions();
         if(missing!=null)result.Unknown.Add(missing);
+        if(b.publicGuideCoverage!=null)result.Unknown.AddRange(b.publicGuideCoverage.missing);
         result.Limitations.Add("Сценарий оценивает указанные попадания. Урон со временем и дополнительные срабатывания без заданного источника вне расчёта.");
+        string blockedSource=null;
         foreach(var source in sources.Where(item=>item.mode!=DamageSource.Off).OrderBy(item=>item.slot)){
             var skill=b.skills[source.slot];
             var profile=source.slot==0?b.damage:source.profile;
             string title="Слот "+(source.slot+1)+(skill==null?"":" · "+skill.name);
             var row=new DamageScenarioSourceReport{Title=title,Mode=source.mode,Amount=source.amount};
             result.Scenario.Sources.Add(row);
-            if(skill==null)row.Missing="В активном слоте отсутствует навык.";
+            if(skill==null)row.Missing=(source.slot==0&&b.publicGuideCoverage!=null?b.publicGuideCoverage.mainMissing:null)
+                ??"В активном слоте отсутствует навык.";
+            else if(SkillId(d,skill)==DamageCalculator.TrogMageId)row.Missing=DamageCalculator.TrogMagePlayerIssue;
             else if(string.IsNullOrEmpty(source.skillId))row.Missing="Профиль не привязан к навыку.";
             else if(SkillId(d,skill)!=source.skillId||profile!=null&&profile.ss14!=null&&profile.ss14.skillId!=DamageSkills.Id(d,skill))
                 row.Missing="Профиль устарел после смены навыка.";
@@ -104,7 +108,11 @@ class DamageScenario {
                     source.mode==DamageSource.Rotation?source.amount.Value/100:1,
                     source.mode==DamageSource.Independent?source.amount:null);
                 result.CachedUniqueUncertainty|=damage.CachedUniqueUncertainty;
-                if(damage.Error!=null)row.Missing=damage.Error;
+                if(damage.Error!=null){
+                    row.Missing=damage.Error;
+                    if(blockedSource==null)blockedSource=damage.Error;
+                }
+                else if(damage.Unavailable!=null)row.Missing=damage.Unavailable;
                 else{
                     row.Damage=damage;
                     result.Packets.AddRange(damage.Packets);
@@ -113,10 +121,14 @@ class DamageScenario {
             }
             if(row.Missing!=null)result.Unknown.Add(title+" · "+row.Missing);
         }
-        if(result.Scenario.Sources.Count==0)result.Unknown.Add("Включите хотя бы один источник урона.");
-        if(result.Packets.Count==0&&result.Scenario.Sources.Count>0&&result.Scenario.Sources.All(row=>row.Damage==null)){
-            result.Error=sources.Where(source=>source.mode!=DamageSource.Off)
+        if(result.Scenario.Sources.Count==0)result.Unavailable="Включите хотя бы один источник урона.";
+        else if(result.Scenario.Sources.All(row=>row.Damage==null)){
+            result.Error=blockedSource??sources.Where(source=>source.mode!=DamageSource.Off)
                 .Select(source=>BuildRules.HistoricalSkillIssue(b,d,b.skills[source.slot])).FirstOrDefault(issue=>issue!=null);
+            if(result.Error==null){
+                var first=result.Scenario.Sources[0];
+                result.Unavailable=first.Title+" · "+first.Missing;
+            }
         }
         return result;
     }
@@ -138,10 +150,14 @@ class DamageScenario {
             }).ToArray()
         };
         var fields=SnapshotFields(input);
+        var activeSpecial=b.compendiumSupports==null?new GuideSupport[0]:b.compendiumSupports
+            .Where(support=>support.slot<5).OrderBy(support=>support.slot).ThenBy(support=>support.position).ToArray();
+        if(activeSpecial.Length>0)fields.Add("compendiumSupports",activeSpecial);
         var passiveGaps=PassiveCoverage.Ordered(b.passiveCoverage);
         if(passiveGaps!=null)fields.Add("passiveCoverage",passiveGaps);
         if(BuildRules.Id(b)!=BuildRules.Ss14)fields.Add("rulesSnapshotId",BuildRules.Id(b));
         if(b.rulesAsOf!=null)fields.Add("rulesAsOf",b.rulesAsOf);
+        if(b.publicGuideCoverage!=null)fields.Add("publicGuideCoverage",b.publicGuideCoverage);
         if(b.gearCoverage!=null&&b.gearCoverage.Any(slot=>slot!=null))
             fields.Add("gearCoverage",b.gearCoverage.Select(slot=>slot==null?null:slot.Select(CoverageProjection).ToArray()).ToArray());
         return Storage.Json.Serialize(Canonical(fields));
@@ -160,6 +176,7 @@ class DamageScenario {
         if(item==null)return null;
         var fields=SnapshotFields(item);
         if(item.cachedUnique==null)fields.Remove("cachedUnique");
+        if(item.compendiumRolls==null)fields.Remove("compendiumRolls");
         if(!item.referenceTwoHanded.HasValue)fields.Remove("referenceTwoHanded");
         if(!item.recordedRareWeapon.HasValue)fields.Remove("recordedRareWeapon");
         if(!item.recordedBaseProjectileCount.HasValue)fields.Remove("recordedBaseProjectileCount");
@@ -177,12 +194,22 @@ class DamageScenario {
         // The scenario's target fully replaces defense values from either profile.
         var fields=new{profile.weapon,profile.buildBonuses,profile.weaponCrit,profile.factor,profile.rate,profile.crit,
             profile.critMultiplier,profile.speed,profile.speedMore,profile.damage,profile.penetration,
-            profile.conversions,profile.modifiers,profile.ss14};
+            profile.conversions,profile.modifiers,ss14=CardProjection(profile.ss14)};
         if(!profile.autoCritMultiplier)return fields;
         var automatic=SnapshotFields(fields);
         automatic.Remove("critMultiplier");
         automatic.Add("autoCritMultiplier",true);
         return automatic;
+    }
+
+    static object CardProjection(DamageSs14 card){
+        if(card==null)return null;
+        var fields=SnapshotFields(card);
+        foreach(string key in new[]{"shadowHits","shadowSimultaneous","shadowBladeHits1","shadowBladeHits2",
+            "iceExtraHits","iceExtraWeight","beamExplosionsPerSecond","beamExplosionsPerAction","beamExplosionOverlap",
+            "moonSecondaryHits","moonSecondaryWeight","beamChannelStacks"})
+            if(fields[key]==null)fields.Remove(key);
+        return fields;
     }
 
     static Dictionary<string,object> SnapshotFields(object value){
@@ -234,7 +261,8 @@ sealed class DamageScenarioReport {
 
     public void Summarize(DamageReport result){
         foreach(var source in Sources.Where(source=>source.Damage!=null))DamageCalculator.SummarizeSource(source.Damage);
-        if(result.Error==null)result.Stats["dps"]=result.Packets.Sum(packet=>packet.Result.Dps);
+        if(result.Error==null&&result.Unavailable==null)result.Stats["dps"]=result.Packets.Sum(packet=>packet.Result.Dps);
+        else result.Stats.Remove("dps");
         result.Stats.Remove("hit");
         result.Stats.Remove("rate");
         var measurement=scenario.measurement;

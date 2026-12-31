@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 
@@ -12,9 +13,12 @@ partial class Planner {
         var threat=b.survival==null?SurvivalCalculator.DefaultThreat:b.survival.threat;
         var report=SurvivalCalculator.Evaluate(db,threat,b)[0];
         string measure=threat.dot?"Порог сырого урона":"Максимальный целый удар";
-        return Tile(Stack(T("Выживаемость  ·  "+report.Status,13,"#FFD2A6"),
+        var card=Tile(Stack(T("Выживаемость  ·  "+report.Status,13,"#FFD2A6"),
             T(measure+"  "+SurvivalValue(report.Result==null?null:threat.dot?report.Result.Threshold:report.Result.SafeHit),16,Ink,true),
             T("Настроить защиту и угрозу  →",12,Soft)),EditSurvival);
+        card.Tag="overview-survival";
+        AutomationProperties.SetName(card,"Настроить защиту и угрозу");
+        return card;
     }
 
     void EditSurvival(){

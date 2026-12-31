@@ -141,6 +141,7 @@ partial class Planner {
         Assert(Find<TextBlock>(plan).Any(text=>text.Text.Contains("проверенной модели покрытия")),"clear goal explains its scope");
         Find<ComboBox>(plan).Single(c=>c.Tag as string=="advice-goal").SelectedIndex=(int)AdviceGoal.Damage;
         Find<TextBox>(plan).Single(input=>input.Tag as string=="advice-points").Text="2";
+        OpenAdviceAdvanced(plan);
         Find<TextBox>(plan).Single(input=>input.Tag as string=="advice-budget").Text="";
         var selection=Find<ComboBox>(plan).Single(c=>c.Tag as string=="advice-gear");
         selection.SelectedItem=selection.Items.Cast<string>().Single(item=>item.Contains("Свои предметы"));
@@ -184,6 +185,66 @@ partial class Planner {
         return Find<Button>(plan).Where(button=>(button.Tag as string??"").StartsWith("advice-preview-",StringComparison.Ordinal));
     }
 
+    static void OpenAdviceAdvanced(Planner plan){
+        Find<Expander>(plan).Single(x=>x.Tag as string=="advice-advanced").IsExpanded=true;
+        plan.UpdateLayout();
+    }
+
+    static void CheckAdviceQuickControls(Catalog catalog,Planner plan){
+        var source=ScenarioTestBuild(catalog);
+        source.damage.buildBonuses=true;
+        Assert(TalentPlan.TrySetPanel(source,catalog,0,0),"quick advice fixture has a plan with 115 remaining points");
+        double width=plan.Width,height=plan.Height;
+        try{
+            plan.Width=870;plan.Height=690;
+            plan.SelectBuild(source);plan.UpdateLayout();ClickTag(plan,"nav-advice");
+            foreach(int narrow in new[]{870,900}){
+                plan.Width=narrow;plan.UpdateLayout();
+                var scroll=Find<ScrollViewer>(plan).First(viewer=>viewer.Content is System.Windows.Controls.Border);
+                var controls=new System.Windows.FrameworkElement[]{
+                    Find<ComboBox>(plan).Single(x=>x.Tag as string=="advice-stage"),
+                    Find<ComboBox>(plan).Single(x=>x.Tag as string=="advice-goal"),
+                    Find<TextBox>(plan).Single(x=>x.Tag as string=="advice-points"),
+                    SteamButton(plan,"advice-evaluate")
+                };
+                Assert(scroll.ScrollableWidth==0&&controls.All(control=>{
+                    var point=control.TranslatePoint(new System.Windows.Point(),scroll);
+                    return point.X>=0&&point.Y>=0&&point.X+control.ActualWidth<=scroll.ActualWidth+1&&
+                        point.Y+control.ActualHeight<=scroll.ActualHeight;
+                }),"quick advice fits the first viewport at "+narrow+" px");
+            }
+            var advanced=Find<Expander>(plan).Single(x=>x.Tag as string=="advice-advanced");
+            Assert(!advanced.IsExpanded,"advanced options are initially collapsed");
+            var header=Find<System.Windows.Controls.Primitives.ToggleButton>(advanced).First(button=>button.IsVisible);
+            Assert(header.Focusable&&header.IsTabStop,"native expander header can receive keyboard focus");
+            var points=Find<TextBox>(plan).Single(x=>x.Tag as string=="advice-points");
+            var status=Find<TextBlock>(plan).Single(x=>x.Tag as string=="advice-points-status");
+            Assert(points.Text==""&&status.Text.Contains("неизвестны"),"remaining plan points are not substituted for unknown game points");
+            ClickTag(plan,"advice-evaluate");
+            Assert(!AdviceCards(plan).Any(),"unknown game points allow zero talent spending");
+            points.Text="0";ClickTag(plan,"advice-evaluate");
+            Assert(status.Text=="Подтверждённые свободные очки: 0."&&!AdviceCards(plan).Any(),"confirmed zero is distinct from unknown");
+            points.Text="1";ClickTag(plan,"advice-evaluate");
+            Assert(status.Text.EndsWith("1.")&&AdviceCards(plan).Any(),"one confirmed point can yield a talent proposal");
+            points.Text="115";ClickTag(plan,"advice-evaluate");
+            Assert(status.Text.EndsWith("115.")&&AdviceCards(plan).Any(),"115 is accepted only when entered explicitly");
+            header.IsChecked=true;plan.UpdateLayout();
+            Assert(advanced.IsExpanded,"the keyboard-focusable header opens the options");
+            var target=Find<ComboBox>(plan).Single(x=>x.Tag as string=="advice-target-stage");
+            var budget=Find<TextBox>(plan).Single(x=>x.Tag as string=="advice-budget");
+            target.SelectedIndex=2;budget.Text="7";
+            header.IsChecked=false;plan.UpdateLayout();
+            Assert(!advanced.IsExpanded&&points.Text=="115"&&
+                Find<ScrollViewer>(plan).First(viewer=>viewer.Content is System.Windows.Controls.Border).ScrollableWidth==0,
+                "collapse leaves the confirmed points and does not add horizontal scrolling");
+            header.IsChecked=true;plan.UpdateLayout();
+            Assert(target.SelectedIndex==2&&budget.Text=="7"&&
+                Find<ScrollViewer>(plan).First(viewer=>viewer.Content is System.Windows.Controls.Border).ScrollableWidth==0,
+                "reopening the advanced panel preserves selections and width");
+        }finally{plan.Width=width;plan.Height=height;}
+        Console.WriteLine("OK D36: narrow advice, unknown/0/1/115 points and advanced options");
+    }
+
     static void CheckRankedComponents(Catalog catalog){
         var b=ScenarioTestBuild(catalog);b.scenario=null;b.level=80;b.damage.buildBonuses=true;
         TalentPlan.TrySetPanel(b,catalog,0,0);
@@ -222,6 +283,7 @@ partial class Planner {
             source.damage.buildBonuses=true;TalentPlan.TrySetPanel(source,catalog,0,0);
             plan.SelectBuild(source);plan.UpdateLayout();ClickTag(plan,"nav-advice");
             Find<ComboBox>(plan).Single(x=>x.Tag as string=="advice-stage").SelectedIndex=stage;
+            OpenAdviceAdvanced(plan);
             Find<ComboBox>(plan).Single(x=>x.Tag as string=="advice-target-stage").SelectedIndex=Math.Min(3,stage+2);
             ClickTag(plan,"advice-evaluate");
             Assert(!AdviceCards(plan).Any()&&Find<Button>(plan).Any(button=>
@@ -233,6 +295,7 @@ partial class Planner {
             Assert(Find<TextBlock>(plan).Any(text=>text.Text.Contains(" → ")&&text.Text.Contains(AdviceStages[stage].ToUpperInvariant())),
                 "current and target stage are shown on the verified route");
         }
+        CheckAdviceQuickControls(catalog,plan);
         Console.WriteLine("OK D33.5: three progression contexts, target routes and zero-resource next action");
     }
 }

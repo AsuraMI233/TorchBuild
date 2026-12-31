@@ -11,10 +11,11 @@ using Microsoft.Win32;
 
 namespace TorchBuild {
 partial class Planner {
-    void ImportSteam(){ShowSteamJournal(SteamLogLocator.Find(),true);}
+    const string SteamLogInstructions="В игре откройте Esc → Настройки → Другое → Enable Log. Затем выйдите к выбору персонажа и зайдите снова, не закрывая игру.";
+    void ImportSteam(Action back){ShowSteamJournal(SteamLogLocator.Find(),true,back);}
     void ShowSteamImport(string path){ShowSteamJournal(path,false);}
 
-    void ShowSteamJournal(string path,bool liveSource){
+    void ShowSteamJournal(string path,bool liveSource,Action back=null){
         var label=T("",14,Soft);
         var readMode=Combo(new[]{"Архивная копия","Активный журнал"},liveSource&&path!=null?1:0);
         readMode.Tag="steam-read-mode";
@@ -107,7 +108,7 @@ partial class Planner {
                 if(scan.TailOnly)summary.Add("Проверены последние 64 МиБ журнала.");
                 if(scan.Hidden>0)summary.Add("Показаны 200 последних завершённых снимков.");
                 if(lookup!=null)summary.Add(lookup);
-                if(scan.Snapshots.Count==0)summary.Add("В игре откройте Esc → Настройки → Другое → Enable Log. Затем выйдите к выбору персонажа и зайдите снова, не закрывая игру.");
+                if(scan.Snapshots.Count==0)summary.Add(SteamLogInstructions);
                 issue.Text=string.Join("\n",summary);
                 snapshots=scan.Snapshots.Reverse().ToArray();
                 if(snapshots.Length==0)return;
@@ -138,7 +139,9 @@ partial class Planner {
         label.Text=path==null?"Автоматически журнал Steam не найден. Выберите текущий или архивный .log.":
             (liveSource?"Журнал установленной Steam-версии · ":"Выбранный журнал · ")+Path.GetFileName(path);
         issue.Tag="steam-import-status";
-        Page(Stack(Split(T("Импорт из Steam",24,Ink,true),Flat("Отмена",ShowMain)),Gap(label,8),
+        var cancel=Flat(back==null?"Отмена":"Назад к способам импорта",back??ShowMain);cancel.Tag="steam-import-back";
+        var instructions=T(SteamLogInstructions,13,Soft);instructions.Tag="steam-log-instructions";
+        Page(Stack(Split(T("Импорт из Steam",24,Ink,true),cancel),Gap(instructions,8),Gap(label,8),
             Gap(Row(Gap(browse,0,8),Gap(readMode,0,8),Gap(preview,0,8),save),12),Gap(Row(Gap(refreshCache,0,8),repeat),6),
             Gap(issue,10),Gap(list,8),Gap(details,10)));
     }
@@ -219,6 +222,49 @@ partial class Planner {
         return state==SteamCoverage.Supported?"подтверждено":state==SteamCoverage.Partial?"частично":"нет сведений";
     }
 
+    FrameworkElement SteamSectionDifference(Build source,Build incoming,SteamLogSnapshot snapshot,int section,bool manual){
+        bool complete=snapshot.Coverage[section]==SteamCoverage.Supported;
+        var labels=SteamReimport.Slots(section);
+        var before=SteamReimport.Describe(source,section,db);
+        var after=SteamReimport.Describe(incoming,section,db);
+        var panel=Stack();
+        if(manual){
+            var note=T("Ручные изменения: раздел отличается от предыдущего импорта. По умолчанию сохраняется текущий раздел.",12,Gold);
+            note.Tag="steam-repeat-manual-"+section;
+            panel.Children.Add(Gap(note,5));
+        }
+        if(complete){
+            var equal=Enumerable.Range(0,labels.Length).Where(slot=>before[slot]==after[slot]).ToArray();
+            foreach(int slot in Enumerable.Range(0,labels.Length).Except(equal)){
+                var change=T(labels[slot]+"\nТекущий билд: "+(before[slot]??"пусто")+
+                    "\nНовый снимок: "+(after[slot]??"пусто"),12,Soft);
+                change.Tag="steam-repeat-change-"+section;
+                panel.Children.Add(Gap(change,6));
+            }
+            if(equal.Length==labels.Length&&SteamReimport.Hash(source,section)!=SteamReimport.Hash(incoming,section)){
+                var detail=T("Отображаемые значения совпадают. Служебные данные раздела различаются.",12,Soft);
+                detail.Tag="steam-repeat-change-"+section;panel.Children.Add(Gap(detail,6));
+            }else if(equal.Length>0){
+                var note=T("Без изменений: "+string.Join(", ",equal.Select(slot=>labels[slot]))+".",12,Soft);
+                note.Tag="steam-repeat-unchanged-"+section;panel.Children.Add(Gap(note,6));
+            }
+        }else{
+            var unknown=T("Неизвестно или пропущено: раздел не подтверждён целиком. Текущие данные сохранятся.",12,Gold);
+            unknown.Tag="steam-repeat-unknown-"+section;panel.Children.Add(Gap(unknown,6));
+            for(int slot=0;slot<labels.Length;slot++)if(after[slot]!=null)
+                panel.Children.Add(Gap(T("Доступно для сверки · "+labels[slot]+"\nТекущий билд: "+(before[slot]??"пусто")+
+                    "\nИз журнала: "+after[slot],12,Soft),5));
+        }
+        IEnumerable<string> gaps=Enumerable.Empty<string>();
+        if(section==1)gaps=snapshot.PassiveGaps.Select(gap=>gap.Describe());
+        if(section==2)gaps=snapshot.GearCoverage.SelectMany((slot,index)=>(slot??new GearCoverageIssue[0])
+            .Select(gap=>GearCoverage.Describe(index,gap)));
+        if(section==5)gaps=snapshot.PactSlotIssues.Select((issue,index)=>issue==null?null:labels[index]+" · "+issue)
+            .Where(issue=>issue!=null);
+        foreach(string gap in gaps)panel.Children.Add(Gap(T(gap,12,Gold),4));
+        return panel;
+    }
+
     void ShowSteamReimport(Build source,SteamLogSnapshot snapshot,object back){
         Build incoming;
         try{incoming=snapshot.CreateBuild(db);}
@@ -228,8 +274,8 @@ partial class Planner {
         var issue=T("",13,Gold);
         var choices=new CheckBox[SteamReimport.Sections.Length];
         var save=B("Сохранить копию с выбранными разделами",()=>{
-            var candidate=SteamReimport.Merge(source,incoming,choices.Select(choice=>choice.IsChecked==true).ToArray());
-            issue.Text=candidate.Check(db)?SaveNewBuild(candidate)??"": "Выбранные разделы несовместимы друг с другом. Уточните выбор.";
+            var candidate=SteamReimport.Merge(source,incoming,choices.Select(choice=>choice.IsChecked==true).ToArray(),db);
+            issue.Text=candidate!=null?SaveNewBuild(candidate)??"": "Выбранные разделы несовместимы друг с другом. Уточните выбор.";
         },true);
         save.Tag="steam-repeat-save";
         bool same=SteamReimport.Matches(source,incoming);
@@ -243,12 +289,12 @@ partial class Planner {
                 (conflict?" · есть ручные изменения":prior==null?" · нет предыдущего импорта":""),same&&complete&&prior!=null&&!conflict,
                 _=>available());
             choices[i].Tag="steam-repeat-section-"+i;choices[i].IsEnabled=same&&complete;
-            rows.Children.Add(Gap(Box(Stack(choices[i],Gap(Col(new double[]{1,1},
-                T("Текущий билд: "+SteamReimport.Describe(source,i),12,Soft),
-                T("Новый снимок: "+SteamReimport.Describe(incoming,i),12,Soft)),4)),10),6));
+            rows.Children.Add(Gap(Box(Stack(choices[i],SteamSectionDifference(source,incoming,snapshot,i,conflict)),10),6));
         }
         available();
         var cancel=Flat("Назад",()=>Content=back);cancel.Tag="steam-repeat-back";
+        if(snapshot.Warnings.Count>0)rows.Children.Add(Gap(Box(Stack(T("Пропуски и предупреждения журнала",14,Gold,true),
+            Gap(T(string.Join("\n",snapshot.Warnings.Distinct()),12,Soft),6)),10),6));
         rows.Children.Add(Gap(issue,7));rows.Children.Add(Gap(Row(Gap(cancel,0,8),save),10));
         Page(rows);
     }

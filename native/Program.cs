@@ -7,12 +7,12 @@ using System.Threading;
 using System.Threading.Tasks;
 [assembly:AssemblyTitle("TorchBuild "+TorchBuild.Program.Version)]
 [assembly:AssemblyProduct("TorchBuild")]
-[assembly:AssemblyVersion(TorchBuild.Program.Version+".0.0")]
-[assembly:AssemblyFileVersion(TorchBuild.Program.Version+".0.0")]
+[assembly:AssemblyVersion(TorchBuild.Program.Version+".0")]
+[assembly:AssemblyFileVersion(TorchBuild.Program.Version+".0")]
 namespace TorchBuild {
 static class Program {
-    internal const string Version="2.22";
-    internal static readonly Version ReleaseVersion=new Version(Version+".0");
+    internal const string Version="2.22.1";
+    internal static readonly Version ReleaseVersion=new Version(Version);
     [STAThread] static int Main(string[] args){
         bool first;
 #if TEST

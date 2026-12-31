@@ -1,0 +1,761 @@
+{
+  "heroes": {
+    "09af729d-36c6-5451-93d5-9f9446019217": {
+      "name": "Rosa: Unsullied Blade",
+      "nativeId": "Unsullied_Blade",
+      "guide": "https://tlicompendium.com/en/build-guides/rosa-2-guide?build=loadout_1792046554058_0z9hdaiy3"
+    },
+    "1a3e0c2c-aecd-5a05-8808-bd44324fb946": {
+      "name": "Rehan: Seething Silhouette",
+      "nativeId": "Seething_Silhouette",
+      "guide": "https://tlicompendium.com/en/build-guides/rehan2-frost-spike-t1-t7-progressing-build?build=loadout_1791827100407_hsr9qjo3h"
+    },
+    "3321ac2a-39ee-59c2-8a58-70142b9f4271": {
+      "name": "Youga: Spacetime Illusion",
+      "nativeId": "Spacetime_Illusion",
+      "guide": "https://tlicompendium.com/en/build-guides/youga1-ice-lances-campaign-to-profound-s14?build=loadout_1790296758699_urqb4fsci"
+    },
+    "7ab70079-509b-523d-9c98-67e9e8694d48": {
+      "name": "Rehan: Anger",
+      "nativeId": "Anger",
+      "guide": "https://tlicompendium.com/en/build-guides/spin-to-win-rehan-1?build=loadout_1792097473764_fnuo75fkq"
+    },
+    "a9fa2a50-5831-5039-b126-c295d5ece57a": {
+      "name": "Selena: Sing with the Tide",
+      "nativeId": "Sing_with_the_Tide",
+      "guide": "https://tlicompendium.com/en/build-guides/crimsondead-selena-1-scorching-beam?build=loadout_1791915249814_am8uj0583"
+    },
+    "ce537370-2f76-5f96-bd1c-f7de0c43c805": {
+      "name": "Bing: Creative Genius",
+      "nativeId": "Creative_Genius",
+      "guide": "https://tlicompendium.com/en/build-guides/bing-2-moons-dawn?build=loadout_1792102884141_27kv4z17i"
+    },
+    "d0099c7f-539e-5d89-96b1-bea7bd56bb9a": {
+      "name": "Erika: Vendetta's Sting",
+      "nativeId": "Vendettas_Sting",
+      "guide": "https://tlicompendium.com/en/build-guides/rosa-2-guide?build=loadout_1784123588440_ekw6fbha4"
+    },
+    "d397380a-d947-5f11-b25e-381cf6311f04": {
+      "name": "Iris: Vigilant Breeze",
+      "nativeId": "Vigilant_Breeze",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "da7ff7f3-f03a-59b3-8990-c7884acabc71": {
+      "name": "Erika: Wind Stalker",
+      "nativeId": "Wind_Stalker",
+      "guide": "https://tlicompendium.com/en/build-guides/erika1-lifearmor-tslash?build=loadout_1793565558334_ly5amz4pm"
+    },
+    "ef7177e6-3ebd-53d3-a6d1-b65f1ece4280": {
+      "name": "Sage: Licorice Note",
+      "nativeId": "Licorice_Note",
+      "guide": "https://tlicompendium.com/en/build-guides/sage-homing-frost-bolt-early-t8?build=loadout_1792332505291_owbxgcpyk"
+    },
+    "6da38fa3-bfc8-50d0-8dbe-5e4c2e0f125e": {
+      "name": "Iris: Growing Breeze",
+      "nativeId": "Growing_Breeze",
+      "guide": "https://tlicompendium.com/en/build-guides/iris1-erosion-magus-t7?build=loadout_1791991809462_bntv6mi5l"
+    },
+    "2c675104-aacf-534f-861e-f62f31d7cf37": {
+      "name": "Gemma: Flame of Pleasure",
+      "nativeId": "Flame_of_Pleasure",
+      "guide": "https://tlicompendium.com/en/build-guides/rosa-2-guide?build=loadout_1784122516647_5fjyrl8pi"
+    },
+    "3679c025-7eb3-50e1-8c89-ff31ca054dca": {
+      "name": "Gemma: Frostbitten Heart",
+      "nativeId": "Frostbitten_Heart",
+      "guide": "https://tlicompendium.com/en/build-guides/t7-frost-gemma-start-to-end?build=loadout_1791948448107_8epeg8361"
+    }
+  },
+  "skills": {
+    "e5bd5a80-cefe-50a5-a499-ce6fb70e4845": {
+      "name": "Frost Spike",
+      "nativeId": "Frost_Spike",
+      "category": "active",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "63df58bc-a5b9-541a-8c57-993f05d59190": {
+      "name": "Haunt",
+      "nativeId": "Haunt",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "4830642f-32e5-56ef-9de7-61ed678cb883": {
+      "name": "Steamroll",
+      "nativeId": "Steamroll",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "6aa190bb-f433-58cc-9444-1f0aa7e3141d": {
+      "name": "Wind Projectiles",
+      "nativeId": "Wind_Projectiles",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "57c89092-e623-5cbb-af11-84fde77234c3": {
+      "name": "Ailment Termination",
+      "nativeId": "Ailment_Termination",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "d9d16cba-b18f-58bf-bd94-88b1cb14a53c": {
+      "name": "Willpower",
+      "nativeId": "Willpower",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "755b0cbe-1599-538f-adea-a48bf87bbc77": {
+      "name": "Added Physical Damage",
+      "nativeId": "Added_Physical_Damage",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/rehan2-frost-spike-t1-t7-progressing-build?build=loadout_1791827100407_hsr9qjo3h"
+    },
+    "2164818f-5aee-5327-b9d3-b30520ccd7a9": {
+      "name": "Spectral Slash",
+      "nativeId": "Spectral_Slash",
+      "category": "active",
+      "guide": "https://tlicompendium.com/en/build-guides/early-t8?build=loadout_1791849142579_molgct35l"
+    },
+    "4fc73492-c05c-5f7e-bd34-40db624901b1": {
+      "name": "Recuperation",
+      "nativeId": "Recuperation",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/early-t8?build=loadout_1791849142579_molgct35l"
+    },
+    "9b1cb3b8-1660-51bb-a587-c137ba5f9238": {
+      "name": "Fire Explosion",
+      "nativeId": "Fire_Explosion",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/early-t8?build=loadout_1791849142579_molgct35l"
+    },
+    "33b9e2f7-ca2b-51ef-949b-885add3142e3": {
+      "name": "Quick Decision",
+      "nativeId": "Quick_Decision",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/early-t8?build=loadout_1791849142579_molgct35l"
+    },
+    "d44b83fd-16a2-530d-ae72-b0e9ba761fe2": {
+      "name": "Icy Blade",
+      "nativeId": "Icy_Blade",
+      "category": "active",
+      "guide": "https://tlicompendium.com/en/build-guides/icy-e3?build=loadout_1792045654926_ejmbp7swh"
+    },
+    "dcb47367-34df-5e86-a9df-0b5d5f130998": {
+      "name": "Critical Strike Damage Increase",
+      "nativeId": "Critical_Strike_Damage_Increase",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/icy-e3?build=loadout_1792045654926_ejmbp7swh"
+    },
+    "94137035-eb73-5512-9fd5-beb2f00be79e": {
+      "name": "Raging Slash",
+      "nativeId": "Raging_Slash",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/icy-e3?build=loadout_1792045654926_ejmbp7swh"
+    },
+    "ff4127f6-9790-5054-a15c-88e772231388": {
+      "name": "Icy Blade: Quick Freeze (Magnificent)",
+      "nativeId": null,
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/icy-e3?build=loadout_1792045654926_ejmbp7swh"
+    },
+    "90cd3f83-1657-5e3b-972b-9b77f93d4f00": {
+      "name": "Icy Blade: Hidden Edge (Noble)",
+      "nativeId": null,
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/icy-e3?build=loadout_1792045654926_ejmbp7swh"
+    },
+    "30c42fcb-0364-5545-861f-8294f2903950": {
+      "name": "Module: Trog Mage",
+      "nativeId": "Module_Trog_Mage",
+      "category": "active",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "5242ef4d-9d65-5541-9956-596b75793b5c": {
+      "name": "Grudge",
+      "nativeId": "Grudge",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "e193726c-cf3f-5459-8bb5-b072967c6089": {
+      "name": "Blind",
+      "nativeId": "Blind",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "ffae6533-3abc-53ff-a01f-ac5273f3315c": {
+      "name": "Modularization: Cluster (Magnificent)",
+      "nativeId": null,
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "c7c0e71e-eb85-576c-8669-9f6c6523d17e": {
+      "name": "Ice Lances",
+      "nativeId": "Ice_Lances",
+      "category": "active",
+      "guide": "https://tlicompendium.com/en/build-guides/youga1-ice-lances-campaign-to-profound-s14?build=loadout_1790296758699_urqb4fsci"
+    },
+    "83a2d1ea-d402-5d32-88ad-f1e801d2c0f1": {
+      "name": "Psychic Burst",
+      "nativeId": "Psychic_Burst",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/youga1-ice-lances-campaign-to-profound-s14?build=loadout_1790296758699_urqb4fsci"
+    },
+    "7f81df94-766f-5f14-8614-2801a3627eee": {
+      "name": "Ice Lances: Rebound (Magnificent)",
+      "nativeId": null,
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/youga1-ice-lances-campaign-to-profound-s14?build=loadout_1790296758699_urqb4fsci"
+    },
+    "01630b59-893c-5b20-93a3-7d9c334b5b0d": {
+      "name": "Overload",
+      "nativeId": "Overload",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/youga1-ice-lances-campaign-to-profound-s14?build=loadout_1790296758699_urqb4fsci"
+    },
+    "ddcb919b-26db-5bf6-8a2c-6e503aad0310": {
+      "name": "Ice Lances: Bounce (Noble)",
+      "nativeId": null,
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/youga1-ice-lances-campaign-to-profound-s14?build=loadout_1790296758699_urqb4fsci"
+    },
+    "c38652aa-adcc-5fd3-93c8-7f7d598276a4": {
+      "name": "Homing Frost Bolt",
+      "nativeId": "Homing_Frost_Bolt",
+      "category": "active",
+      "guide": "https://tlicompendium.com/en/build-guides/sage-homing-frost-bolt-early-t8?build=loadout_1792332505291_owbxgcpyk"
+    },
+    "a50cdb93-5e42-52b0-ab2b-c93eaaae7f80": {
+      "name": "Spell Tangle",
+      "nativeId": "Spell_Tangle",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/sage-homing-frost-bolt-early-t8?build=loadout_1792332505291_owbxgcpyk"
+    },
+    "65a5c998-07fd-564a-8446-23a0a67ddf00": {
+      "name": "Manifold Entanglement",
+      "nativeId": "Manifold_Entanglement",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/sage-homing-frost-bolt-early-t8?build=loadout_1792332505291_owbxgcpyk"
+    },
+    "faa709b0-6a3a-5158-9db6-5e6c442bd106": {
+      "name": "Multiple Projectiles",
+      "nativeId": "Multiple_Projectiles",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/sage-homing-frost-bolt-early-t8?build=loadout_1792332505291_owbxgcpyk"
+    },
+    "39e58841-1146-589d-a255-2952ef0bdd0a": {
+      "name": "Thunder Slash",
+      "nativeId": "Thunder_Slash",
+      "category": "active",
+      "guide": "https://tlicompendium.com/en/build-guides/erika1-lifearmor-tslash?build=loadout_1793560348139_f5w41uxkh"
+    },
+    "2a5b5be6-f54e-58fc-9acb-47facff516e0": {
+      "name": "Activation Medium: Motionless",
+      "nativeId": null,
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/erika1-lifearmor-tslash?build=loadout_1793560348139_f5w41uxkh"
+    },
+    "1e30909e-bb79-5c41-aa9c-2d5b7a0747ec": {
+      "name": "Thunder Slash: Blade Cluster (Magnificent)",
+      "nativeId": null,
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/erika1-lifearmor-tslash?build=loadout_1793560348139_f5w41uxkh"
+    },
+    "de066d42-d95c-5cd1-b50c-78567733def7": {
+      "name": "Thunder Slash: Big Stride (Noble)",
+      "nativeId": null,
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/erika1-lifearmor-tslash?build=loadout_1793560348139_f5w41uxkh"
+    },
+    "818c9a95-5438-5fb2-a70c-898a28ddf9d7": {
+      "name": "Moon's Dawn",
+      "nativeId": "Moons_Dawn",
+      "category": "active",
+      "guide": "https://tlicompendium.com/en/build-guides/bing-2-moons-dawn?build=loadout_1792102884141_27kv4z17i"
+    },
+    "443203e3-12f4-54ff-8289-4a20064865ad": {
+      "name": "Moon's Dawn: Resplendence (Magnificent)",
+      "nativeId": null,
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/bing-2-moons-dawn?build=loadout_1792102884141_27kv4z17i"
+    },
+    "dc20cb1f-4eab-5db6-bef9-d038bdca9f66": {
+      "name": "Moon's Dawn: Illumination (Noble)",
+      "nativeId": null,
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/bing-2-moons-dawn?build=loadout_1792102884141_27kv4z17i"
+    },
+    "07d159f3-e1b0-5464-8870-68ab4415e6e6": {
+      "name": "Scorching Beam",
+      "nativeId": "Scorching_Beam",
+      "category": "active",
+      "guide": "https://tlicompendium.com/en/build-guides/crimsondead-selena-1-scorching-beam?build=loadout_1791915249814_am8uj0583"
+    },
+    "12fb8bbc-3fd5-5d40-81bc-f6dc57c08d16": {
+      "name": "Additional Ignite",
+      "nativeId": "Additional_Ignite",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/crimsondead-selena-1-scorching-beam?build=loadout_1791915249814_am8uj0583"
+    },
+    "9ddf3bd1-b3c3-5196-a4ae-928b1b2a3111": {
+      "name": "Spell Concentration",
+      "nativeId": "Spell_Concentration",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/crimsondead-selena-1-scorching-beam?build=loadout_1791915249814_am8uj0583"
+    },
+    "802dc9de-ebeb-5321-974e-01e35155125b": {
+      "name": "Scorching Beam: Supercharge (Magnificent)",
+      "nativeId": null,
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/crimsondead-selena-1-scorching-beam?build=loadout_1791915249814_am8uj0583"
+    },
+    "3d17b8c3-15ec-5e8c-bee5-bd5789de55f0": {
+      "name": "Empowered Channeling",
+      "nativeId": "Empowered_Channeling",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/crimsondead-selena-1-scorching-beam?build=loadout_1791915249814_am8uj0583"
+    },
+    "98baf0db-4b57-5804-8ca5-fd50b4f2211e": {
+      "name": "Scorching Beam: Immolate (Noble)",
+      "nativeId": null,
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/crimsondead-selena-1-scorching-beam?build=loadout_1791915249814_am8uj0583"
+    },
+    "29be7c7e-4677-5d3a-af1d-0a977bbd9067": {
+      "name": "Whirlwind",
+      "nativeId": "Whirlwind",
+      "category": "active",
+      "guide": "https://tlicompendium.com/en/build-guides/spin-to-win-rehan-1?build=loadout_1792097473764_fnuo75fkq"
+    },
+    "b7cabf13-c3dd-53f1-939d-c3a3539a62e9": {
+      "name": "Channel Preparation",
+      "nativeId": "Channel_Preparation",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/spin-to-win-rehan-1?build=loadout_1792097473764_fnuo75fkq"
+    },
+    "601f46b0-f987-5d73-b853-844350925648": {
+      "name": "Guard",
+      "nativeId": "Guard",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/spin-to-win-rehan-1?build=loadout_1792097473764_fnuo75fkq"
+    },
+    "175c51b8-ff59-539e-95fa-9a858807fc32": {
+      "name": "Dual Onslaught",
+      "nativeId": "Dual_Onslaught",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/rosa-2-guide?build=loadout_1792046554058_0z9hdaiy3"
+    },
+    "201006c8-df13-5f82-9409-58f68d61d62f": {
+      "name": "Windbolt",
+      "nativeId": "Windbolt",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/rosa-2-guide?build=loadout_1792046554058_0z9hdaiy3"
+    },
+    "b18c0b49-4dc7-560a-ad01-e4902730a94e": {
+      "name": "Bull's Rage",
+      "nativeId": "Bulls_Rage",
+      "category": "active",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "b3c6d1c9-fa0c-5a77-a8f7-451fa3418fb2": {
+      "name": "Preparation",
+      "nativeId": "Preparation",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "2fd5c01f-311c-57ad-b2cc-5a2f46aa210e": {
+      "name": "Extended Duration",
+      "nativeId": "Extended_Duration",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "c0525b3d-e8fb-5017-affe-f63c4c96e031": {
+      "name": "Mass Effect",
+      "nativeId": "Mass_Effect",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "4d4e83d3-437c-54ed-9c59-7558c9934a45": {
+      "name": "Thunder Spike",
+      "nativeId": "Thunder_Spike",
+      "category": "active",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "406b2a4f-84f9-5edf-8728-a398dcc16a44": {
+      "name": "Thunder Spike: Numb (Magnificent)",
+      "nativeId": null,
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "43710e91-3c50-5b97-9be4-0ebe710c6fbb": {
+      "name": "Precision Strike",
+      "nativeId": "Precision_Strike",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "25547771-8651-5e55-9445-3b3b7ef7e7b8": {
+      "name": "Thunder Spike: Rumbling Thunder (Noble)",
+      "nativeId": null,
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "f6c01837-6901-5a04-9e16-877512c29db5": {
+      "name": "Ice Bond",
+      "nativeId": "Ice_Bond",
+      "category": "active",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "566add53-1300-5f8f-9cc0-6c7706add6b2": {
+      "name": "Activation Medium: Root",
+      "nativeId": null,
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "79287ff6-09c6-5148-bcf4-1526477704a5": {
+      "name": "Well-Fought Battle",
+      "nativeId": "Well-Fought_Battle",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "316c6383-2fa1-552a-82d8-9c9ffd03fe95": {
+      "name": "Timid",
+      "nativeId": "Timid",
+      "category": "active",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "9e917ab0-970d-5586-ab90-286e675b363d": {
+      "name": "Terrain of Malice",
+      "nativeId": "Terrain_of_Malice",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "188b3230-8c99-5686-a682-93541a382114": {
+      "name": "Cruelty",
+      "nativeId": "Cruelty",
+      "category": "passive",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "3fefae98-44ff-510d-a6ea-57acd1063669": {
+      "name": "Restrain",
+      "nativeId": "Restrain",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "ae0fb5dd-d7ff-5107-971b-ace6c95fed64": {
+      "name": "Aura Amplification",
+      "nativeId": "Aura_Amplification",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "155c0bf6-adf6-52d3-926c-a25e2a3170bb": {
+      "name": "Precise Projectiles",
+      "nativeId": "Precise_Projectiles",
+      "category": "passive",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "97825e91-6736-5a36-ba4f-be7c7f650795": {
+      "name": "Summon Thunder Magus",
+      "nativeId": "Summon_Thunder_Magus",
+      "category": "passive",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "a69e9a49-3163-52c0-9d64-f2d08ccb9e00": {
+      "name": "Seal Conversion",
+      "nativeId": "Seal_Conversion",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/frostspike-rehan-endgame-profound-guide-250b-dps?build=loadout_1791827619036_iawx6zsu0"
+    },
+    "809d31a3-3000-5e48-8e2e-9712b869e96a": {
+      "name": "Spiral Strike",
+      "nativeId": "Spiral_Strike",
+      "category": "active",
+      "guide": "https://tlicompendium.com/en/build-guides/rehan2-frost-spike-t1-t7-progressing-build?build=loadout_1791827100407_hsr9qjo3h"
+    },
+    "695b62ab-9582-5981-80c8-4678f5359fc5": {
+      "name": "Quick Mobility",
+      "nativeId": "Quick_Mobility",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/rehan2-frost-spike-t1-t7-progressing-build?build=loadout_1791827100407_hsr9qjo3h"
+    },
+    "02dc0059-bfb4-5f42-848f-00ece9783018": {
+      "name": "Shadow Dash",
+      "nativeId": "Shadow_Dash",
+      "category": "active",
+      "guide": "https://tlicompendium.com/en/build-guides/rehan2-frost-spike-t1-t7-progressing-build?build=loadout_1791827100407_hsr9qjo3h"
+    },
+    "09657494-739c-5772-adc5-6e81071ffcc4": {
+      "name": "Fearless",
+      "nativeId": "Fearless",
+      "category": "passive",
+      "guide": "https://tlicompendium.com/en/build-guides/rehan2-frost-spike-t1-t7-progressing-build?build=loadout_1791827100407_hsr9qjo3h"
+    },
+    "515de145-fbc7-58f9-b8af-d062798dd8bf": {
+      "name": "Life Tonic",
+      "nativeId": "Life_Tonic",
+      "category": "active",
+      "guide": "https://tlicompendium.com/en/build-guides/sage-homing-frost-bolt-early-t8?build=loadout_1792332505291_owbxgcpyk"
+    },
+    "94a327a6-c587-5948-a289-a38d8e2b4edd": {
+      "name": "Hyper Metabolism",
+      "nativeId": "Hyper_Metabolism",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/sage-homing-frost-bolt-early-t8?build=loadout_1792332505291_owbxgcpyk"
+    },
+    "61b7d142-8643-5b29-a322-85c4b3cc2a9d": {
+      "name": "Emergency restoration",
+      "nativeId": "Emergency_restoration",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/sage-homing-frost-bolt-early-t8?build=loadout_1792332505291_owbxgcpyk"
+    },
+    "bb472efe-db3d-555e-bc46-4c75b871e141": {
+      "name": "Residues",
+      "nativeId": "Residues",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/sage-homing-frost-bolt-early-t8?build=loadout_1792332505291_owbxgcpyk"
+    },
+    "d22ab39e-22c2-55f6-980e-ec5add1b8100": {
+      "name": "Thirst Dew",
+      "nativeId": "Thirst_Dew",
+      "category": "active",
+      "guide": "https://tlicompendium.com/en/build-guides/sage-homing-frost-bolt-early-t8?build=loadout_1792332505291_owbxgcpyk"
+    },
+    "9172a1e0-739c-518b-992b-196e9fc82a1f": {
+      "name": "Blink",
+      "nativeId": "Blink",
+      "category": "active",
+      "guide": "https://tlicompendium.com/en/build-guides/sage-homing-frost-bolt-early-t8?build=loadout_1792332505291_owbxgcpyk"
+    },
+    "dbd9d783-3a5b-514f-b23b-e7e14bcfb14b": {
+      "name": "Periodic Burst",
+      "nativeId": "Periodic_Burst",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/sage-homing-frost-bolt-early-t8?build=loadout_1792332505291_owbxgcpyk"
+    },
+    "5678348d-52d2-5515-8777-abad94a58979": {
+      "name": "Deepened Curse",
+      "nativeId": "Deepened_Curse",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/sage-homing-frost-bolt-early-t8?build=loadout_1792332505291_owbxgcpyk"
+    },
+    "6627cc77-e4c0-5b76-b2ab-eb45b5dde2a0": {
+      "name": "Spell Amplification",
+      "nativeId": "Spell_Amplification",
+      "category": "passive",
+      "guide": "https://tlicompendium.com/en/build-guides/sage-homing-frost-bolt-early-t8?build=loadout_1792332505291_owbxgcpyk"
+    },
+    "98be4090-5eb8-5883-9969-4d059bf3fcdb": {
+      "name": "Precise: Swiftness",
+      "nativeId": "Precise_Swiftness",
+      "category": "passive",
+      "guide": "https://tlicompendium.com/en/build-guides/sage-homing-frost-bolt-early-t8?build=loadout_1792332505291_owbxgcpyk"
+    },
+    "f65ec180-9360-52d3-8ac0-51ea20eacc09": {
+      "name": "Recklessness",
+      "nativeId": "Recklessness",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/rosa-2-guide?build=loadout_1792046554058_0z9hdaiy3"
+    },
+    "5bb907b6-49b2-5b48-9059-f4a0715cd925": {
+      "name": "Empowered Element",
+      "nativeId": "Empowered_Element",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/rosa-2-guide?build=loadout_1792046554058_0z9hdaiy3"
+    },
+    "0dc9d1be-7284-5f07-b218-979b72b43e42": {
+      "name": "Magic Dash",
+      "nativeId": "Magic_Dash",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/rosa-2-guide?build=loadout_1792046554058_0z9hdaiy3"
+    },
+    "64990a8c-aab4-50c3-b74d-10dee65172e2": {
+      "name": "Dazzling Bloom",
+      "nativeId": "Dazzling_Bloom",
+      "category": "active",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "2530a49b-6b2d-58a6-859f-a466f5d76486": {
+      "name": "Activation Medium: Multistrike",
+      "nativeId": null,
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "f4d8b862-1282-5365-9efc-62c87f049434": {
+      "name": "Cooldown Reduction",
+      "nativeId": "Cooldown_Reduction",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "2ad962ee-319f-590b-b49f-29fe40ed868c": {
+      "name": "Summon Rock Magus",
+      "nativeId": null,
+      "category": "active",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "20299635-ce77-51d0-a367-bdad02dda095": {
+      "name": "Friend of Spirit Magi",
+      "nativeId": "Friend_of_Spirit_Magi",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "1db0c549-1a92-5dcc-aec7-76b42435d83b": {
+      "name": "Precise: Superpower",
+      "nativeId": "Precise_Superpower",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "45bf469f-ac87-54ff-ba04-ce1e455e06d5": {
+      "name": "Summon Rock Magus: Unyielding (Magnificent)",
+      "nativeId": null,
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "cc57c4a3-6102-562a-93b6-38f7e531cff8": {
+      "name": "Shadow Shot",
+      "nativeId": "Shadow_Shot",
+      "category": "active",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "b2948750-6457-5fb1-9838-d77f466f37bb": {
+      "name": "Activation Medium: Track",
+      "nativeId": null,
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "11436076-1ca1-5ec2-ac34-1b4651414de9": {
+      "name": "Shadow Shot: Eradicate (Magnificent)",
+      "nativeId": null,
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "2f97f1d9-ee5a-56b9-92cd-6d9f4890db02": {
+      "name": "Nourishment of Life",
+      "nativeId": "Nourishment_of_Life",
+      "category": "active",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "95109085-5149-578b-b165-e38facc3cbaa": {
+      "name": "Summon Erosion Magus",
+      "nativeId": "Summon_Erosion_Magus",
+      "category": "passive",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "b145772f-3b89-5115-9a64-28a2edd34548": {
+      "name": "Elemental Duo",
+      "nativeId": "Elemental_Duo",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "45d4c348-9b95-5c5b-9556-97c4bc34699e": {
+      "name": "Summon Erosion Magus: Frequent Quake (Magnificent)",
+      "nativeId": null,
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "6ad66630-a244-575e-9b4e-a7d15ad8b1d1": {
+      "name": "Passivation",
+      "nativeId": "Passivation",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "4906f4c4-7b90-5d3e-9a29-42696dbb8ae6": {
+      "name": "Summon Erosion Magus: Malady (Noble)",
+      "nativeId": null,
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "692072fc-1a05-5f99-8161-80b9dde3563a": {
+      "name": "Precise: Radical Order",
+      "nativeId": "Precise_Radical_Order",
+      "category": "passive",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "97c67888-18c1-5bed-aae2-cdea40f2c1e5": {
+      "name": "Increased Area",
+      "nativeId": "Increased_Area",
+      "category": "support",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "ce81e75e-69a0-5e7e-8f67-14edc8d6fafe": {
+      "name": "Precise: Steadfast",
+      "nativeId": "Precise_Steadfast",
+      "category": "passive",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "394ba272-caa7-5207-919f-9e6fd4de353d": {
+      "name": "Precise: Rejuvenation",
+      "nativeId": "Precise_Rejuvenation",
+      "category": "passive",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    }
+  },
+  "pacts": {
+    "13fee19e-150c-579c-b9ea-8dde86732403": {
+      "name": "Dreamweaver",
+      "nativeId": 2330,
+      "category": 1,
+      "catalog": "https://tlidb.com/en/Dreamweaver",
+      "guide": "https://tlicompendium.com/en/build-guides/bing-2-moons-dawn?build=loadout_1792102884141_27kv4z17i"
+    },
+    "13d863b0-adfe-5026-b3fd-40c5e2074f57": {
+      "name": "Preserver of Eternity",
+      "nativeId": 5330,
+      "category": 1,
+      "catalog": "https://tlidb.com/en/Preserver_of_Eternity",
+      "guide": "https://tlicompendium.com/en/build-guides/bing-2-moons-dawn?build=loadout_1792102884141_27kv4z17i"
+    },
+    "e15e12f7-fad9-553d-92d2-b68f85ffd78e": {
+      "name": "Squiddle",
+      "nativeId": 17230,
+      "category": 1,
+      "catalog": "https://tlidb.com/en/Squiddle",
+      "guide": "https://tlicompendium.com/en/build-guides/youga1-ice-lances-campaign-to-profound-s14?build=loadout_1790296758699_urqb4fsci"
+    },
+    "53f1db18-0d58-5ffc-b993-1a12d1110df4": {
+      "name": "Red Umbrella",
+      "nativeId": 1130,
+      "category": 1,
+      "catalog": "https://tlidb.com/en/Red_Umbrella",
+      "guide": "https://tlicompendium.com/en/build-guides/spin-to-win-rehan-1?build=loadout_1792097473764_fnuo75fkq"
+    },
+    "970f46bf-1648-5a5d-b92b-8dd60fd092fd": {
+      "name": "Azure Gunslinger",
+      "nativeId": 16330,
+      "category": 1,
+      "catalog": "https://tlidb.com/en/Azure_Gunslinger",
+      "guide": "https://tlicompendium.com/en/build-guides/spin-to-win-rehan-1?build=loadout_1792097473764_fnuo75fkq"
+    },
+    "f76130b7-46f3-51f1-aa6c-12feeb956510": {
+      "name": "Benign Bug - Tolerant Green",
+      "nativeId": 16320,
+      "category": 1,
+      "catalog": "https://tlidb.com/en/Benign_Bug_-_Tolerant_Green",
+      "guide": "https://tlicompendium.com/en/build-guides/erika1-lifearmor-tslash?build=loadout_1793560348139_f5w41uxkh"
+    },
+    "c042577a-c03b-58e8-9ccf-ab621ba516ec": {
+      "name": "Firewing",
+      "nativeId": 3330,
+      "category": 1,
+      "catalog": "https://tlidb.com/en/Firewing",
+      "guide": "https://tlicompendium.com/en/build-guides/spin-to-win-rehan-1?build=loadout_1792097473764_fnuo75fkq"
+    },
+    "c1fd3e7d-fa85-5ea8-bef4-8d4c2a5da26e": {
+      "name": "Scale of Original Sin",
+      "nativeId": 9330,
+      "category": 1,
+      "catalog": "https://tlidb.com/en/Scale_of_Original_Sin",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "8e42d1af-3768-5cb5-8db3-e9ca62854593": {
+      "name": "Sprite of Silent Vale",
+      "nativeId": 14230,
+      "category": 1,
+      "catalog": "https://tlidb.com/en/Sprite_of_Silent_Vale",
+      "guide": "https://tlicompendium.com/en/build-guides/iris2-erosion-magus-campaign-to-profound-s14?build=loadout_1790422432355_oelf6taqr"
+    },
+    "1bf14b66-8899-5161-ae85-7fa7575cba5c": {
+      "name": "Starcatcher",
+      "nativeId": 2230,
+      "category": 1,
+      "catalog": "https://tlidb.com/en/Starcatcher",
+      "guide": "https://tlicompendium.com/en/build-guides/bing-2-moons-dawn?build=loadout_1792102884141_27kv4z17i"
+    }
+  }
+}

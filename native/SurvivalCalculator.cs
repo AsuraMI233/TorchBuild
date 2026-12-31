@@ -61,6 +61,8 @@ static class SurvivalCalculator {
         if(!profile.Valid()){report.Unknown.Add("Настройки защиты вне допустимых границ.");return report;}
         var totals=Rules.Collect(build,catalog);
         report.Unknown.AddRange(GearCoverage.ForDefense(build));
+        if(build.publicGuideCoverage!=null)
+            report.Unknown.Add("Бонусы из публичного гайда перенесены частично. Защита рассчитана по подтверждённым входам.");
         var reserve=catalog.mechanics.CalculateReservation(build,catalog,totals);
         report.Unknown.AddRange(reserve.warnings.Distinct());
         double life=totals.V("hp"), shield=totals.V("es");

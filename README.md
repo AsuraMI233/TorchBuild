@@ -1,8 +1,8 @@
-# TorchBuild 2.22
+# TorchBuild 2.22.1
 
 Неофициальный русскоязычный планировщик билдов для **Torchlight: Infinite**. Соберите персонажа с нуля или перенесите снимок из Steam-версии игры. Примеряйте изменения, сравнивайте варианты на одинаковых условиях и сохраняйте понравившийся билд.
 
-В [релизе 2.22.0](https://github.com/AsuraMI233/TorchBuild/releases/tag/v2.22.0) доступны **Setup.exe** и переносной архив **TorchBuild-2.22.0-win-x64.zip**. Для установки запустите Setup.exe. Для переносного запуска распакуйте всю папку и запустите `TorchBuild-2.22.exe`. Требуются Windows x64 и .NET Framework 4.8. Готовый комплект запускается без установки Rust или Python.
+В [релизе 2.22.1](https://github.com/AsuraMI233/TorchBuild/releases/tag/v2.22.1) доступны **Setup.exe** и переносной архив **TorchBuild-2.22.1-win-x64.zip**. Для установки запустите Setup.exe. Для переносного запуска распакуйте всю папку и запустите `TorchBuild-2.22.1.exe`. Требуются Windows x64 и .NET Framework 4.8. Готовый комплект запускается без установки Rust или Python.
 
 ## Установщик и обновления
 
@@ -13,7 +13,7 @@
 Сборка комплекта из корня проекта в Windows PowerShell:
 
 ```powershell
-& .\native\build.ps1 -Rust -GameData -PackageDir dist\torchbuild-2.22
+& .\native\build.ps1 -Rust -GameData -PackageDir dist\torchbuild-2.22.1
 & .\installer\build.ps1
 ```
 

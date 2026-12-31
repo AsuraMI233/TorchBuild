@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
@@ -70,19 +71,50 @@ partial class Planner : Window {
         ShowMain();
         return null;
     }
-    void Import(){
+    void ShowImport(){ShowImport(Content);}
+    void ShowImport(object previous){
+        Action routes=()=>ShowImport(previous);
+        var cancel=Flat("Отмена",()=>Content=previous);cancel.Tag="import-cancel";
+        var json=B("Импорт JSON",()=>ShowJsonImport(routes));json.Tag="import-json";
+        var code=B("Импорт кода TB1",()=>ShowCodeImport(routes));code.Tag="import-tb1";
+        var steam=B("Импорт из Steam",()=>ImportSteam(routes));steam.Tag="import-steam";
+        var guide=B("Публичный билд SS14",()=>ShowPublicGuideImport(routes));guide.Tag="import-public-guide";
+        Page(Stack(Split(T("Импорт билда",24,Ink,true),cancel),
+            Gap(Box(Stack(json,Gap(T("Локальный файл .json, экспортированный из TorchBuild.",13,Soft),6)),14),12),
+            Gap(Box(Stack(code,Gap(T("Скопированный код билда с префиксом TB1:",13,Soft),6)),14),8),
+            Gap(Box(Stack(steam,Gap(T("Локальный журнал .log со снимком персонажа Steam-версии.",13,Soft),6)),14),8),
+            Gap(Box(Stack(guide,Gap(T("Публичная ссылка или slug гайда TLI Compendium.",13,Soft),6)),14),8)));
+    }
+
+    void ShowJsonImport(Action back){
+        object previous=null;
+        var path=Input("");path.Tag="json-import-path";path.IsReadOnly=true;
+        var issue=T("",13,Gold);issue.Tag="json-import-status";
+        var choose=B("Выбрать файл .json",()=>ChooseImportFile(file=>path.Text=file));choose.Tag="json-import-browse";
+        var save=B("Импортировать файл",()=>ImportBuildFile(path.Text,message=>issue.Text=message,()=>Content=previous),true);
+        save.Tag="json-import-apply";save.IsEnabled=false;
+        path.TextChanged+=(sender,args)=>{issue.Text="";save.IsEnabled=!string.IsNullOrWhiteSpace(path.Text);};
+        var cancel=Flat("Назад к способам импорта",back);cancel.Tag="json-import-back";
+        Page(Box(Stack(Split(T("Импорт JSON",24,Ink,true),cancel),
+            Gap(T("Выберите экспортированный билд TorchBuild размером до 2 000 000 байт.",13,Soft),8),
+            Gap(Field("Локальный файл",path),8),Gap(Row(Gap(choose,0,8),save),10),Gap(issue,6)),14));
+        previous=Content;
+    }
+
+    void ChooseImportFile(Action<string> selected){
         var dialog=new OpenFileDialog{Title="Импорт билда TorchBuild",Filter="Билд TorchBuild|*.json"};
         if(dialog.ShowDialog(this)!=true)return;
-        ImportBuildFile(dialog.FileName);
+        selected(dialog.FileName);
     }
-    void ImportBuildFile(string path){
+    void ImportBuildFile(string path,Action<string> report=null,Action back=null){
         Build repaired=null;
+        var tell=report??(message=>Tell(message));
         try{
             var issue=SaveNewBuild(Storage.Import(path,db,out repaired));
-            if(issue!=null)Tell(issue);
+            if(issue!=null)tell(issue);
         }
         catch(InvalidDataException error){
-            if(repaired==null){Tell(string.IsNullOrEmpty(error.Message)?"Не удалось прочитать билд.":error.Message);return;}
+            if(repaired==null){tell(string.IsNullOrEmpty(error.Message)?"Не удалось прочитать билд.":error.Message);return;}
             var issue=T("",13,Gold);
             var save=B("Сохранить исправленную копию",()=>{
                 var copy=Storage.Clone(repaired);
@@ -90,12 +122,12 @@ partial class Planner : Window {
                 issue.Text=copy.Check(db)?SaveNewBuild(copy)??"":"Исправленная копия не прошла проверку.";
             },true);
             save.Tag="talent-repair-save";
-            var cancel=Flat("Отмена",ShowMain);cancel.Tag="talent-repair-cancel";
+            var cancel=Flat("Отмена",back??ShowMain);cancel.Tag="talent-repair-cancel";
             Page(Box(Stack(T("Исправление ключевых талантов",22,Ink,true),Gap(T(error.Message,14,Gold),8),
                 Gap(T("В копии снимаются только недоступные ключевые таланты. Обычные узлы и лимит очков сохраняются.",13,Soft),7),
                 Gap(Row(cancel,Gap(save,0,0,0,8)),12),Gap(issue,6))));
         }
-        catch{Tell("Не удалось прочитать билд. Выберите JSON, экспортированный из TorchBuild версий 1–"+Program.Version+".");}
+        catch{tell("Не удалось прочитать билд. Выберите JSON, экспортированный из TorchBuild версий 1–"+Program.Version+".");}
     }
     void Export(){
         var filename=b.name;
@@ -118,8 +150,8 @@ partial class Planner : Window {
             nav.Children.Add(link);
         }
         if(lib.Recovery!=null)nav.Children.Add(Flat("Восстановление · "+lib.Recovery.rejected.Length,LibraryView));
-        var actions=Row(B("Импорт",Import),Gap(B("Импорт из Steam",ImportSteam),0,0,0,6),
-            Gap(B("＋  Новый билд",()=>ChooseHero(false),true),0,0,0,10));
+        var import=B("Импорт",ShowImport);import.Tag="nav-import";
+        var actions=Row(import,Gap(B("＋  Новый билд",()=>ChooseHero(false),true),0,0,0,10));
         return new Border{Background=Paint("#151922"),Padding=new Thickness(25,13,25,13),BorderBrush=Paint(Line),BorderThickness=new Thickness(0,0,0,1),
             Child=Col(new double[]{0,1,0},logo,Gap(nav,0,0,0,12),actions)};
     }
@@ -153,12 +185,14 @@ partial class Planner : Window {
                 var item=Tile(Stack(art,Gap(T(h[0],16,x.hero==i?Gold:Ink,true),7),T(h[1],12,Soft)),()=>{
                     if(x.hero!=i){x.hero=i;x.trait=0;paint();}
                 },x.hero==i);
+                AutomationProperties.SetName(item,"Выбрать героя: "+h[0]);
                 item.Padding=new Thickness(7);tiles.Children.Add(Gap(item,0,11,11));
             }
             if(x.hero<0){
                 side.Content=Stack(T("Выберите героя",19,Ink,true),Gap(T("Нажмите на портрет, чтобы выбрать характеристику героя. Снаряжение, навыки и таланты останутся пустыми.",14,Soft)));
             }else{
                 var h=x.Hero(db);var trait=Combo(h.Skip(2),x.trait);
+                AutomationProperties.SetName(trait,"Специализация героя");
                 trait.SelectionChanged+=(s,e)=>{if(trait.SelectedIndex>=0 && x.trait!=trait.SelectedIndex){x.trait=trait.SelectedIndex;paint();}};
                 side.Content=Stack(T(h[0],22,Gold,true),T(h[1],14,Soft),Gap(Field("Характеристика героя",trait),14));
             }
@@ -207,6 +241,10 @@ partial class Planner : Window {
             Content=Frame(Header(),new Border{Padding=new Thickness(24,16,24,18),MaxWidth=1490,Child=shell});
             return;
         }
+        if(tab==0){
+            Page(Stack(title,Gap(tabs,9,0,13),AdaptiveOverview()));
+            return;
+        }
         FrameworkElement body;
         switch(tab){
             case 1:body=GearList();break;
@@ -216,10 +254,40 @@ partial class Planner : Window {
                 var notes=Input(b.notes,100000);notes.AcceptsReturn=true;notes.TextWrapping=TextWrapping.Wrap;notes.Height=500;notes.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;
                 notes.TextChanged+=(s,e)=>{b.notes=notes.Text;Save();};
                 body=Box(Stack(T("Заметки",19,Ink,true),Gap(notes,14)));break;
-            default:body=Col(new double[]{1.14,1},Gap(Character(),0,15),Skills(false));break;
+            default:body=Skills(false);break;
         }
         Page(Stack(title,Gap(tabs,9,0,13),Col(new double[]{2.22,1},Gap(body,0,15),StatsView())));
     }
+
+    FrameworkElement AdaptiveOverview(){
+        var host=new ContentControl{HorizontalContentAlignment=HorizontalAlignment.Stretch,Tag="overview-layout"};
+        bool? compact=null;
+        Action<double> arrange=width=>{
+            bool narrow=width<930;
+            if(compact==narrow)return;
+            compact=narrow;
+            Grid layout;
+            if(narrow){
+                var pacts=b.pacts??new PactSelection[Pactspirits.SlotCount];
+                var pets=Tile(Stack(T("Питомцы",15,Ink,true),Gap(T("Боевые "+pacts.Take(3).Count(x=>x!=null)+
+                    " / 3 · Трофейные "+pacts.Skip(3).Count(x=>x!=null)+" / 3",12,Soft),4)),EditPacts);
+                pets.Tag="overview-pacts";
+                AutomationProperties.SetName(pets,"Открыть состав питомцев");
+                var primary=Box(Stack(T("Основной навык",15,Ink,true),Gap(SkillTile(0,false),6)),12);
+                layout=Col(new double[]{1,1},Gap(StatsView(true),0,12),
+                    Stack(primary,Gap(pets,8),Gap(Character(),12),Gap(Skills(false,includeMain:false),12)));
+            }else{
+                var body=Col(new double[]{1.14,1},Gap(Character(),0,15),Skills(false));
+                layout=Col(new double[]{2.22,1},Gap(body,0,15),StatsView());
+            }
+            layout.Tag=narrow?"overview-compact":"overview-wide";
+            host.Content=layout;
+        };
+        arrange((ActualWidth>0?ActualWidth:Width)-48);
+        host.SizeChanged+=(sender,args)=>{if(args.WidthChanged)arrange(args.NewSize.Width);};
+        return host;
+    }
+
     static readonly int[] GearDisplayOrder={0,1,2,3,8,5,6,7,4,9};
     FrameworkElement Character(){
         var h=b.Hero(db);
@@ -233,6 +301,7 @@ partial class Planner : Window {
                 if(icon!=null)icon.BorderThickness=new Thickness(0);
                 var slot=B(icon==null?(object)T("+",27,Soft):icon,()=>EditGear(pos));
                 slot.Tag="gear-slot-"+pos;
+                AutomationProperties.SetName(slot,Rules.Slots[pos]+": "+(g==null?"выбрать предмет":g.name));
                 slot.Width=slot.Height=57;slot.Padding=new Thickness(2);slot.VerticalAlignment=VerticalAlignment.Center;
                 slot.Background=Paint("#141923");slot.Opacity=g==null?.91:1;
                 slot.BorderBrush=Brushes.Transparent;
@@ -245,10 +314,12 @@ partial class Planner : Window {
         var hero=Stack(T(h[0]+"  ·  "+b.level,21,Ink,true),T(h[b.trait+2],13,Gold,true));
         foreach(TextBlock text in hero.Children)text.TextAlignment=TextAlignment.Center;
         var name=Flat(Stack(Pic(Avatar(b.hero,b.trait),54,Gold),hero),()=>ChooseHero(true));name.Margin=new Thickness(70,0,70,12);name.VerticalAlignment=VerticalAlignment.Bottom;stage.Children.Add(name);
+        AutomationProperties.SetName(name,"Изменить героя: "+h[0]+" · "+h[b.trait+2]);
         var overview=Stack(Gap(Split(T("Персонаж",18,Ink,true),Flat("Изменить",()=>ChooseHero(true))),5,8,5,12),
             Gap(OriginShortcut(),0,12,0,12),stage,
             Flat("Снаряжение     "+b.gear.Count(v=>v!=null)+" / 10      →",()=>{tab=1;ShowMain();}));
         overview.VerticalAlignment=VerticalAlignment.Top;
+        overview.Tag="overview-character";
         return overview;
     }
     FrameworkElement GearList(){
@@ -261,6 +332,7 @@ partial class Planner : Window {
                 g==null?null:T(g.IsSteamReference()?g.ReferenceNotice():string.Join("  ·  ",g.Lines(db).Take(2)),12,Soft),
                 coverage==null?null:T("Пропуски импорта · "+coverage.Length,12,Gold));
             var btn=Tile(Col(new double[]{0,1},left,Gap(info,0,0,0,10)),()=>EditGear(i));
+            AutomationProperties.SetName(btn,Rules.Slots[i]+": "+(g==null?"выбрать предмет":g.name));
             btn.MinHeight=94;
             if(g!=null)btn.ToolTip=g.IsSteamReference()?g.ReferenceNotice():string.Join("\n",g.Lines(db));
             if(coverage!=null)btn.ToolTip=string.Join("\n",coverage.Select(issue=>GearCoverage.Describe(i,issue)).Distinct());
@@ -269,17 +341,30 @@ partial class Planner : Window {
         return Box(Stack(T("Снаряжение",19,Ink,true),Gap(grid,16)));
     }
     static string[] MainStats={"hit","rate","crit","multi","hp","mana","armor","es","evade","fire","cold","light","decay","str","dex","int","critRating"};
-    FrameworkElement StatsView(){
+    FrameworkElement StatsView(bool compact=false){
         var damage=DamageCalculator.Evaluate(db,b)[0];var s=damage.Stats;
         string rulesIssue=BuildRules.CalculationIssue(b);
-        var p=Stack(Split(T(tab==5?"Итоги":"Характеристики",17,Ink,true),
+        bool missingMain=compact&&b.skills[0]==null&&b.scenario==null&&damage.Error==null&&
+            (b.publicGuideCoverage==null||b.publicGuideCoverage.mainMissing==null);
+        var statsHeader=Stack(Split(T(tab==5?"Итоги":"Характеристики",17,Ink,true),
             rulesIssue==null?Flat("База",()=>EditNumbers(b.@base,true,this,Commit)):null),
             Gap(Flat("Правила билда · "+BuildRules.Season(BuildRules.Id(b))+(b.rulesAsOf==null?"":" · "+b.rulesAsOf),PatchView),5));
-        var dps=Tile(Stack(T((b.scenario==null?"Расчётный DPS":"Расчётный DPS сценария")+"  ·  "+damage.Status,13,"#FFD2A6"),
-            T(damage.Error==null?"≈ "+Format(s["dps"]):"Нет оценки",26,Gold,true),T("Подробности расчёта  →",12,Soft)),
-            ()=>ShowDamageReport(damage),true);
+        var p=compact?Stack():statsHeader;
+        bool guideSummary=b.publicGuideCoverage!=null&&b.scenario==null&&b.damage==null&&damage.Dps.HasValue;
+        string damageTitle=guideSummary?"Сводная оценка":b.scenario==null?"Расчётный DPS":"Расчётный DPS сценария";
+        var dps=Tile(Stack(T(damageTitle+"  ·  "+damage.Status,13,"#FFD2A6"),
+            T(missingMain?"Выберите основной навык":damage.Dps.HasValue?"≈ "+Format(damage.Dps.Value):"Нет оценки",26,Gold,true),
+            T(missingMain?"К выбору навыка  →":"Подробности расчёта  →",12,Soft)),
+            ()=>{if(missingMain)EditSkill(0);else ShowDamageReport(damage);},true);
         dps.Tag="dps-open-report";
+        AutomationProperties.SetName(dps,missingMain?"Выбрать основной навык":"Открыть подробный расчёт DPS");
         p.Children.Add(Gap(dps,10));
+        if(guideSummary)p.Children.Add(Gap(T("Обобщённая база билда без подтверждённой механики выбранного навыка.",12,Soft),6));
+        if(compact&&rulesIssue==null)p.Children.Add(Gap(SurvivalCard(),8));
+        if(compact)p.Children.Add(Gap(statsHeader,12));
+        if(damage.Unavailable!=null&&!missingMain)p.Children.Add(Gap(T(damage.Unavailable,13,Gold),7));
+        var shortcut=DamageCardShortcut(damage,ShowMain);
+        if(shortcut!=null)p.Children.Add(Gap(shortcut,7));
         if(b.scenario!=null){
             p.Children.Add(Gap(Flat("Боевой сценарий",()=>EditScenario()),5));
             if(damage.Scenario.MeasuredDps.HasValue)
@@ -289,12 +374,12 @@ partial class Planner : Window {
         }
         if(rulesIssue!=null){p.Children.Add(Gap(T(rulesIssue,13,Gold),7));return Box(p,15);}
         if(damage.Error!=null)p.Children.Add(Gap(T(damage.Error,13,Gold),7));
-        if(tab==0)p.Children.Add(Gap(SurvivalCard(),8));
+        if(tab==0&&!compact)p.Children.Add(Gap(SurvivalCard(),8));
         if(b.damage==null&&b.skills[0]!=null&&s.V("flat")==0)p.Children.Add(Gap(B("Задать базовый урон",()=>EditNumbers(b.@base,true,this,Commit))));
         foreach(string k in MainStats.Take(9)){
             if(b.scenario!=null&&(k=="hit"||k=="rate"||k=="crit"||k=="multi"))continue;
             if(k=="hit"||k=="hp")p.Children.Add(Sub(k=="hp"?"Защита и ресурсы":"Атака"));
-            bool missingAttack=damage.Error!=null&&(k=="hit"||k=="rate"||k=="crit"||k=="multi");
+            bool missingAttack=!damage.Dps.HasValue&&(k=="hit"||k=="rate"||k=="crit"||k=="multi");
             p.Children.Add(Gap(Split(T(DamageStatName(k,damage.CardMode),14,Soft),T(missingAttack?"—":Format(s.V(k)),14,
                 k=="hp"?"#FF9394":k=="mana"?"#87BDFD":Ink,true)),0,0,5));
         }
@@ -327,7 +412,10 @@ partial class Planner : Window {
                 }),9));
             p.Children.Add(Gap(Box(details,14),14));
         }
-        if(lib.builds.Count==0)p.Children.Add(Gap(T("Коллекция пуста. Создайте билд или импортируйте JSON.",16,Soft),25));
+        if(lib.builds.Count==0){
+            var import=B("Импортировать билд",ShowImport);import.Tag="library-import";
+            p.Children.Add(Gap(Stack(T("Коллекция пуста.",16,Soft),Gap(import,8)),25));
+        }
         foreach(var x in lib.builds){
             var info=Col(new double[]{0,1},Pic(Avatar(x.hero,x.trait),58),Gap(Stack(T(x.name,18,Ink,true),T(x.Hero(db)[0]+"  ·  Ур. "+x.level+"    /    "+(x.skills[0]==null?"Нет навыка":x.skills[0].name),14,Soft)),0,0,0,12));
             var actions=Row(B("Открыть",()=>SelectBuild(x),true),Flat("Копия",()=>{b=x;Copy();}),Flat("Удалить",()=>{
@@ -369,12 +457,15 @@ partial class Planner : Window {
             bool sameRules=BuildRules.Id(left)==BuildRules.Id(right);
             bool leftBlocked=BuildRules.CalculationIssue(left)!=null,rightBlocked=BuildRules.CalculationIssue(right)!=null;
             var budgets=TalentPlan.Evaluate(left,right);
-            lines.Children.Add(Gap(Col(new double[]{1,1,1,.6},T("Очки талантов",14,Soft),
-                T(budgets[0].Spent+" / "+left.talentBudget),T(budgets[1].Spent+" / "+right.talentBudget)),12));
+            lines.Children.Add(Gap(Col(new double[]{1,1,1,.6},T("Распределено в плане",14,Soft),
+                T(budgets[0].Spent.ToString()),T(budgets[1].Spent.ToString())),6));
+            lines.Children.Add(Gap(Col(new double[]{1,1,1,.6},T("Лимит плана",14,Soft),
+                T(left.talentBudget.ToString()),T(right.talentBudget.ToString())),6));
             int remainingDelta=budgets[1].Remaining-budgets[0].Remaining;
-            lines.Children.Add(Gap(Col(new double[]{1,1,1,.6},T("Остаток очков",14,Soft),
+            lines.Children.Add(Gap(Col(new double[]{1,1,1,.6},T("Остаток плана",14,Soft),
                 T(budgets[0].Remaining.ToString()),T(budgets[1].Remaining.ToString()),
-                T(sameRules?(remainingDelta>0?"+":"")+remainingDelta:"—")),12));
+                T(sameRules?(remainingDelta>0?"+":"")+remainingDelta:"—")),6));
+            lines.Children.Add(Gap(T(TalentPointsHelp,12,Soft),8));
             lines.Children.Add(Gap(Col(new double[]{1,1,1,.6},T("Правила",14,Soft),
                 T(BuildRules.Season(BuildRules.Id(left))),T(BuildRules.Season(BuildRules.Id(right)))),12));
             var scenario=source.SelectedIndex==0?left:right;
@@ -405,10 +496,10 @@ partial class Planner : Window {
                 bool showDelta=sameRules&&!leftBlocked&&!rightBlocked&&(comparisonIssue==null||!derived);
                 var change=T(showDelta?(delta>0?"+":"")+Format(delta):"—",14,
                     showDelta&&delta>0?Green:showDelta&&delta<0?Red:Soft,true);
-                if(k=="dps")change.Tag="comparison-dps-delta";
-                lines.Children.Add(Gap(Col(new double[]{1,1,1,.6},T(DamageStatName(k,cardMode),14,Soft),
-                    T(leftBlocked||derived&&damage[0].Error!=null?"—":Format(a.V(k))),
-                    T(rightBlocked||derived&&damage[1].Error!=null?"—":Format(c.V(k))),change),12));
+                var leftValue=T(leftBlocked||derived&&!damage[0].Dps.HasValue?"—":Format(a.V(k)));
+                var rightValue=T(rightBlocked||derived&&!damage[1].Dps.HasValue?"—":Format(c.V(k)));
+                if(k=="dps"){change.Tag="comparison-dps-delta";leftValue.Tag="comparison-dps-left";rightValue.Tag="comparison-dps-right";}
+                lines.Children.Add(Gap(Col(new double[]{1,1,1,.6},T(DamageStatName(k,cardMode),14,Soft),leftValue,rightValue,change),12));
             }
         };
         Action remember=()=>{
@@ -428,7 +519,7 @@ partial class Planner : Window {
             panel.Children.Add(Gap(ScenarioTarget(build.scenario),4));
             foreach(var source in report.Scenario.Sources){
                 var stats=source.Damage==null?null:source.Damage.Stats;
-                string text=stats==null?"Пропуск":Format(stats["dps"])+" DPS · "+
+                string text=stats==null?"Пропуск · "+source.Missing:Format(stats["dps"])+" DPS · "+
                     Format(stats["rate"])+"/с · "+Format(stats["hit"])+" за действие";
                 panel.Children.Add(Gap(T(source.Title+" · "+text,12,Soft),4));
             }

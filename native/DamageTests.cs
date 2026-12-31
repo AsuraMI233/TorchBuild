@@ -158,6 +158,7 @@ partial class Planner {
         Console.WriteLine("OK typed DPS: SS14 card 20.8485, conversion 60/60, groups, migration and WPF comparison ("+mode+")");
         CheckSs14(d,plan,mode);
         CheckSpikeWeapons(d,plan,mode);
+        CheckSpikeShadows(d,plan,mode);
     }
 
     static Build CardBuild(string name,int id){
@@ -215,6 +216,21 @@ partial class Planner {
             var measured=DamageCalculator.Evaluate(d,b)[0].Scenario.Sources.Single().Damage;
             Assert(measured.Packets.All(p=>p.Input.Actions==1),"measured frequency retains all four quarter-weights");
             Near(measured.Stats["dps"],4*measured.Stats["hit"],"measured total receives no second attack speed adjustment");
+            var shadowed=Storage.Clone(b);
+            var shadowCard=shadowed.damage.ss14;
+            shadowCard.shadowHits=2;shadowCard.shadowSimultaneous=true;
+            shadowCard.hits=shadowCard.shadowBladeHits1=shadowCard.shadowBladeHits2=1;shadowCard.hitWeight=50;
+            var phasesWithShadows=DamageCalculator.Evaluate(d,shadowed)[0].Scenario.Sources.Single().Damage;
+            Assert(phasesWithShadows.Packets.Count==36&&phasesWithShadows.Packets.All(p=>p.Input.Actions==1&&p.ActionShare==.25),
+                "all six hits retain measured rate and hand weights in each phase");
+            foreach(var group in phasesWithShadows.Packets.GroupBy(p=>new{p.Phase,p.Input.Min,p.Input.Max})){
+                var hits=group.ToArray();
+                var player=hits.Single(p=>p.HitName.EndsWith("Игрок · Укол"));
+                foreach(var thrust in hits.Where(p=>p.HitName.EndsWith("Укол")))
+                    Near(thrust.Input.More,player.Input.More,"shadow thrust shares the player's phase and Steamroll");
+                foreach(var blade in hits.Where(p=>p.HitName.EndsWith("Ледяное лезвие")))
+                    Near(blade.Input.More,player.Input.More/1.38,"Steamroll excludes every blade");
+            }
             b.scenario.sources[0].mode=DamageSource.Rotation;b.scenario.sources[0].amount=50;
             Near(DamageCalculator.Evaluate(d,b)[0].Stats["dps"],supported.Stats["dps"]/2,"rotation preserves phase weights and halves uptime");
             b.scenario=null;
@@ -262,6 +278,102 @@ partial class Planner {
         Console.WriteLine("OK Frost Spike: local and shared stats, 18858.445346 DPS, two support phases, measured action weights ("+mode+")");
     }
 
+    static void CheckSpikeShadows(Catalog d,Planner plan,string mode){
+        var spike=CardBuild("Морозный шип",DamageSkills.FrostSpike);
+        var card=spike.damage.ss14;
+        card.hits=card.frostbite=0;
+        spike.skills[0].links[0]=new SupportLink{id="Haunt",level=20};
+        var old=DamageCalculator.Evaluate(d,spike)[0];
+        Near(old.Stats["dps"],202.608,"Haunt level 20 player thrust");
+        Assert(old.Packets.Count==1&&old.Unknown.Any(message=>message.Contains("Попадания теней Haunt")),"old profiles never assume shadow hits");
+        var scenario=new DamageScenario{sources=new[]{new DamageSource{slot=0,mode=DamageSource.Rotation,amount=100,skillId="Frost_Spike"}}};
+        string oldSnapshot=scenario.Snapshot(spike);
+        Assert(!oldSnapshot.Contains("shadowHits")&&!oldSnapshot.Contains("shadowSimultaneous")&&
+            !oldSnapshot.Contains("shadowBladeHits"),"unset shadow fields preserve old snapshot projection");
+        card.shadowHits=0;
+        Assert(scenario.Snapshot(spike)!=oldSnapshot,"explicit zero shadow coverage changes the snapshot");
+        Assert(!DamageCalculator.Evaluate(d,spike)[0].Unknown.Any(message=>message.Contains("Haunt")),"zero confirmed shadow hits is known");
+        card.shadowHits=1;card.shadowBladeHits1=0;
+        Near(DamageCalculator.Evaluate(d,spike)[0].Stats["dps"],405.216,"one shadow thrust");
+        card.shadowHits=2;
+        var timingUnknown=DamageCalculator.Evaluate(d,spike)[0];
+        Assert(timingUnknown.Packets.Count==2&&timingUnknown.Unknown.Any(message=>message.Contains("одновременность")),
+            "unknown timing skips only the second shadow");
+        card.shadowSimultaneous=false;card.shadowBladeHits2=0;
+        Near(DamageCalculator.Evaluate(d,spike)[0].Stats["dps"],607.824,"two separate shadow thrusts");
+        card.shadowSimultaneous=true;
+        Near(DamageCalculator.Evaluate(d,spike)[0].Stats["dps"],465.9984,"two simultaneous shadow thrusts");
+
+        card.hits=card.shadowBladeHits1=card.shadowBladeHits2=1;
+        var weightUnknown=DamageCalculator.Evaluate(d,spike)[0];
+        Assert(weightUnknown.Packets.Count==3&&weightUnknown.Unknown.Count(message=>message.Contains("вес попадания"))==3,
+            "unconfirmed common weight skips all blades");
+        card.hitWeight=50;
+        var all=DamageCalculator.Evaluate(d,spike)[0];
+        Assert(DamageBackend.LastNativeBatchSize==(mode=="native"?6:0),"all confirmed impacts use one batch");
+        Near(all.Stats["dps"],698.9976,"six confirmed impacts with shared 50% blade weight");
+        Assert(all.Packets.Count==6&&all.Packets.All(p=>p.ActionShare==1&&p.Input.Actions==1),
+            "shadows and blades do not increase action frequency");
+        Near(all.Packets.Single(p=>p.HitName=="Тень 2 · Ледяное лезвие").Input.Overlap,.15,"both blade and simultaneous weights");
+        card.shadowBladeHits2=3;card.frostbite=59;
+        Assert(DamageCalculator.Evaluate(d,spike)[0].Error!=null,"a shadow has at most two blades below 60 Frostbite");
+        card.frostbite=60;
+        Near(DamageCalculator.Evaluate(d,spike)[0].Packets.Single(p=>p.HitName=="Тень 2 · Ледяное лезвие").Input.Hits,3,
+            "a shadow can hit with three blades at 60 Frostbite");
+        card.shadowBladeHits2=1;card.frostbite=0;card.shadowHits=3;
+        Assert(!spike.damage.Valid(),"at most two shadows");
+        card.shadowHits=2;
+
+        var armed=Storage.Clone(spike);
+        armed.damage.weapon=armed.damage.buildBonuses=armed.damage.autoCritMultiplier=true;
+        armed.gear[4]=Gear.From(d.items["Rusted_Bronze_Sword"]);
+        armed.@base["critInc"]=102;
+        Assert(TalentPlan.TrySetPanel(armed,d,0,1)&&TalentPlan.TrySetPanel(armed,d,1,10),"Gunner on its normal talent panel");
+        foreach(int node in new[]{0,1,2,8,14,15})armed.trees[1].ranks[node]=3;
+        Assert(armed.Check(d),"valid Gunner talent path");
+        var critical=DamageCalculator.Evaluate(d,armed)[0];
+        Near(critical.Stats.V("projectileCritInc"),135,"Gunner projectile crit rating nodes");
+        Near(critical.Stats.V("projectileCritMulti"),45,"Gunner projectile crit damage nodes");
+        foreach(var hit in critical.Packets){
+            bool blade=hit.HitName.EndsWith("Ледяное лезвие");
+            Near(hit.Input.Crit,blade?.1685:.101,"scoped rating for each player or shadow hit");
+            Near(hit.Input.CritMultiplier,blade?1.95:1.50,"automatic multiplier for each player or shadow hit");
+        }
+        armed.damage.weaponCrit=armed.damage.autoCritMultiplier=false;
+        armed.damage.crit=7;armed.damage.critMultiplier=200;
+        Assert(DamageCalculator.Evaluate(d,armed)[0].Packets.All(hit=>hit.Input.Crit==.07&&hit.Input.CritMultiplier==2),
+            "manual final chance and multiplier override the scoped bonuses");
+        armed.damage.weaponCrit=armed.damage.autoCritMultiplier=true;
+        armed.damage.buildBonuses=false;
+        Assert(DamageCalculator.Evaluate(d,armed)[0].Packets.All(hit=>hit.Input.Crit==.05&&hit.Input.CritMultiplier==1.5),
+            "disabled build bonuses keep only base chance and multiplier");
+
+        var ui=Storage.Clone(spike);
+        ui.damage.ss14.shadowBladeHits2=3;
+        ui.skills[0].links[0].level=19;
+        plan.SelectBuild(ui);plan.EditDamage();plan.UpdateLayout();
+        Assert(!Find<TextBox>(plan).Any(field=>field.Tag as string=="ss14-shadow-hits")&&
+            !DamageCalculator.Evaluate(d,ui)[0].Packets.Any(hit=>hit.HitName.StartsWith("Тень")),
+            "Haunt at another level hides and ignores the shadow inputs");
+        ui.damage.ss14.shadowHits=ui.damage.ss14.shadowBladeHits1=ui.damage.ss14.shadowBladeHits2=null;
+        ui.damage.ss14.shadowSimultaneous=null;
+        ui.skills[0].links[0].level=20;
+        plan.EditDamage();plan.UpdateLayout();
+        Find<TextBox>(plan).Single(field=>field.Tag as string=="ss14-shadow-hits").Text="2";
+        Find<TextBox>(plan).Single(field=>field.Tag as string=="ss14-shadow-blades-1").Text="1";
+        Find<TextBox>(plan).Single(field=>field.Tag as string=="ss14-shadow-blades-2").Text="1";
+        Find<ComboBox>(plan).Single(field=>field.Tag as string=="ss14-shadow-simultaneous").SelectedIndex=2;
+        Press(plan,"Проверить DPS");
+        Assert(!ui.damage.ss14.shadowHits.HasValue&&Find<TextBlock>(plan).Any(text=>text.Text.Contains("Тень 2 · Ледяное лезвие")),
+            "Haunt preview renders shadow packets before save");
+        Press(plan,"Сохранить профиль DPS");
+        var saved=Storage.Open(d).builds.Single(build=>build.id==ui.id);
+        Assert(saved.damage.ss14.shadowHits==2&&saved.damage.ss14.shadowSimultaneous==true&&
+            saved.damage.ss14.shadowBladeHits1==1&&saved.damage.ss14.shadowBladeHits2==1,"shadow inputs survive WPF save and reopen");
+        Near(DamageCalculator.Evaluate(d,saved)[0].Stats["dps"],698.9976,"saved Haunt profile reproduces DPS");
+        Console.WriteLine("OK D32 Frost Spike: six explicit Haunt impacts, phase/hand/Steamroll, scoped Gunner crit, legacy snapshot and WPF ("+mode+")");
+    }
+
     static void CheckSs14(Catalog d,Planner plan,string mode){
         var bolt=CardBuild("Ищущая ледяная стрела",DamageSkills.FrostBolt);
         var spike=CardBuild("Морозный шип",DamageSkills.FrostSpike);
@@ -281,6 +393,7 @@ partial class Planner {
             cards[2].Packets.Single().Path.Last()==DamageType.Fire,"SS14 repeat and built-in conversions");
         foreach(var card in cards)foreach(var packet in card.Packets)
             Near(packet.Result.Dps,DamageBackend.Managed(packet.Input).Dps,"SS14 managed/selected backend parity");
+        CheckSs14DamageRegressions(d,bullet,mode);
 
         int[] thresholds={29,30,59,60};
         double[] expected={201,221.1,221.1,238.788};
@@ -368,6 +481,74 @@ partial class Planner {
         Press(plan,"Сохранить профиль DPS");
         Near(DamageCalculator.Evaluate(d,reopened)[0].Stats["dps"],100,"disabling SS14 restores the manual profile");
         Console.WriteLine("OK SS14 neutral references, boundaries, unknowns, Dual Resonance and WPF lifecycle ("+mode+")");
+    }
+
+    static void CheckSs14DamageRegressions(Catalog d,Build bullet,string mode){
+        var typed=Storage.Clone(bullet);
+        typed.damage.buildBonuses=true;
+        typed.@base["incPhysical"]=20;
+        typed.@base["incElemental"]=30;
+        var converted=DamageCalculator.Evaluate(d,typed)[0];
+        var packet=converted.Packets.Single();
+        Assert(packet.Path.SequenceEqual(new[]{DamageType.Physical,DamageType.Fire}),"Blazing Bullet preserves both types");
+        Near(packet.Input.Increased,.5,"both typed bonuses exactly once");
+        Near(converted.Stats["dps"],206.91,"Blazing Bullet with source and destination bonuses");
+        typed.damage.buildBonuses=false;
+        Near(DamageCalculator.Evaluate(d,typed)[0].Stats["dps"],137.94,"disabled typed build bonuses");
+
+        var weapon=new Item{id="d32-crit",name="D32 crit",slot=4,pool="One-Handed_Sword",lines=new[]{
+            "100 - 100 физического урона","500 показателя крита","1 скорости атаки"}};
+        d.items.Add(weapon.id,weapon);
+        try{
+            var armed=Storage.Clone(bullet);
+            armed.damage.weapon=true;
+            armed.damage.buildBonuses=true;
+            armed.gear[4]=Gear.From(weapon);
+            var natural=DamageCalculator.Evaluate(d,armed)[0];
+            Near(natural.Packets.Single().Input.Crit,.05,"Blazing Bullet weapon crit before global rating");
+            Near(natural.Stats["dps"],141.3885,"Blazing Bullet DPS with 5% crit");
+            armed.@base["critInc"]=100;
+            armed.gear[9]=Gear.From(weapon);
+            var raised=DamageCalculator.Evaluate(d,armed)[0];
+            Near(raised.Packets.Single().Input.Crit,.10,"Blazing Bullet increased global weapon crit");
+            Near(raised.Stats["dps"],144.837,"Blazing Bullet DPS with 10% crit");
+            Assert(raised.Unknown.Any(message=>message.Contains("второй руки")),"Blazing Bullet remains main hand only");
+            armed.damage.buildBonuses=false;
+            Near(DamageCalculator.Evaluate(d,armed)[0].Packets.Single().Input.Crit,.05,"weapon crit without global build bonuses");
+            armed.damage.buildBonuses=true;
+            armed.damage.weaponCrit=false;
+            armed.damage.crit=7;
+            Near(DamageCalculator.Evaluate(d,armed)[0].Packets.Single().Input.Crit,.07,"manual crit overrides weapon rating");
+        }finally{d.items.Remove(weapon.id);}
+
+        foreach(string skill in new[]{bullet.skills[0].name,"Ледяное кольцо"}){
+            var fast=new Build{hero=0,damage=new DamageProfile{weapon=false,rate=2,speed=1500,buildBonuses=false}};
+            fast.skills[0]=new Skill{name=skill};
+            fast.damage.damage[0]=new DamageRange{min=100,max=100};
+            fast.damage.resistance[0]=0;
+            var manual=DamageCalculator.Evaluate(d,fast)[0];
+            Near(manual.Packets.Single().Input.Actions,30,"SS14 manual profile actions cap");
+            Near(manual.Stats["dps"],3000,"SS14 manual profile DPS cap");
+
+            var legacy=Storage.Clone(fast);
+            legacy.damage=null;
+            legacy.@base["flat"]=100;legacy.@base["aps"]=2;legacy.@base["speed"]=1500;
+            var summary=DamageCalculator.Evaluate(d,legacy)[0];
+            Near(summary.Packets.Single().Input.Actions,30,"SS14 legacy summary actions cap");
+            Near(summary.Stats["dps"],3000,"SS14 legacy summary DPS cap");
+
+            fast.scenario=new DamageScenario{resistance=fast.damage.resistance,sources=new[]{
+                new DamageSource{slot=0,skillId=DamageScenario.SkillId(d,fast.skills[0]),mode=DamageSource.Independent,amount=40}
+            }};
+            var measured=DamageCalculator.Evaluate(d,fast)[0];
+            Near(measured.Packets.Single().Input.Actions,40,"measured activations bypass calculated actions cap");
+            Near(measured.Stats["dps"],4000,"actual activations DPS");
+
+            fast.rulesSnapshotId=legacy.rulesSnapshotId=BuildRules.Ss13;
+            foreach(var historical in DamageCalculator.Evaluate(d,fast,legacy))
+                Assert(historical.Error!=null&&historical.Packets.Count==0,"SS13 blocks packet compilation");
+        }
+        Console.WriteLine("OK D32: typed Blazing Bullet, global weapon crit, calculated SS14 rate cap and measured activations ("+mode+")");
     }
 }
 }

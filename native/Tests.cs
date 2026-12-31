@@ -108,7 +108,9 @@ partial class Planner {
             Find<Button>(plan).Any(button=>button.Content as string=="Открыть выпуски GitHub"),"portable Updates view");
         Press(plan,"Конструктор");
         Console.WriteLine("OK WPF Updates navigation and portable installer action");
+        CheckImportHub(d);
         var hero=Find<Button>(plan).First(btn=>Find<TextBlock>(btn).Any(t=>t.Text=="Джемма"));
+        Assert(System.Windows.Automation.AutomationProperties.GetName(hero)=="Выбрать героя: Джемма","hero picker accessible name");
         hero.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));plan.UpdateLayout();
         Press(plan,"Создать билд");
         Assert(plan.b.hero==4&&plan.b.gear.All(g=>g==null)&&plan.b.skills.All(s=>s==null)&&plan.b.trees.All(t=>t.id<0),"empty");
@@ -232,6 +234,13 @@ partial class Planner {
         CheckManaMeasurement(d,plan);
         CheckPassiveCoverage(d,plan);
         CheckDamageReportView(d,plan);
+        CheckAdaptiveOverview(d,plan);
+        CheckDamageAvailability(d,plan);
+        CheckPublicGuideImport(d);
+        CheckDirectSpellsAndErosionMagus(d,plan);
+        CheckSecondarySpells(d,plan);
+        CheckD41Minions(d,plan);
+        CheckD41Presets(d,plan);
         CheckSteamReimport(d,plan);
         CheckVariants(d,plan);
         CheckRankedComponents(d);

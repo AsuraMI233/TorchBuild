@@ -34,9 +34,10 @@ static class PassiveCoverage {
     internal static void SaveSkill(Build build,int slot,Skill next,int[] confirmedEmpty){
         var old=build.skills[slot];
         build.skills[slot]=next;
-        if(next==null||old==null||old.name!=next.name){Confirm(build,slot);return;}
+        if(next==null||old==null||old.name!=next.name){Confirm(build,slot);GuideSupports.Remove(build,slot);return;}
         for(int i=0;i<next.links.Length;i++){
             var before=old.links[i];var after=next.links[i];
+            if(after!=null||confirmedEmpty.Contains(i))GuideSupports.Remove(build,slot,i);
             if(after==null?before!=null||confirmedEmpty.Contains(i):
                 before==null||before.id!=after.id||before.level!=after.level)
                 Confirm(build,slot,i);

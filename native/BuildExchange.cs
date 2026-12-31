@@ -85,7 +85,9 @@ static class BuildExchange {
 }
 
 partial class Planner {
-    void ShowExchange(){
+    void ShowExchange(){ShowCodeImport(ShowMain,true);}
+
+    void ShowCodeImport(Action back,bool exchange=false){
         var code=Input("",BuildExchange.Limit);code.Tag="exchange-code";code.AcceptsReturn=true;code.Height=90;
         code.TextWrapping=TextWrapping.Wrap;code.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;
         var info=T("",13,Gold);
@@ -98,7 +100,8 @@ partial class Planner {
             try{
                 draft=BuildExchange.Decode(code.Text.Trim(),db);save.IsEnabled=true;
                 var main=draft.skills[0];
-                info.Text=draft.Hero(db)[0]+" · "+draft.PathFor(db).source+" · уровень "+draft.level+" · "+
+                var hero=draft.Hero(db);
+                info.Text=hero[0]+" · "+hero[draft.trait+2]+" · уровень "+draft.level+" · "+
                     (main==null?"без главного навыка":main.name)+" · предметов "+draft.gear.Count(item=>item!=null);
             }catch(Exception error){
                 if(!(error is InvalidDataException||error is FormatException||error is ArgumentException||
@@ -106,13 +109,15 @@ partial class Planner {
                 draft=null;save.IsEnabled=false;info.Text="Код не удалось прочитать. Проверьте начало TB1 и полноту вставки.";
             }
         });decode.Tag="exchange-preview";
-        var encode=b==null?null:Flat("Получить код текущего билда",()=>{
+        var encode=!exchange||b==null?null:Flat("Получить код текущего билда",()=>{
             try{code.Text=BuildExchange.Encode(b);}catch(InvalidDataException error){info.Text=error.Message;}
         });
         if(encode!=null)encode.Tag="exchange-encode";
-        Page(Box(Stack(Split(T("Обмен билдами и поиск вещей",24,Ink,true),Flat("Назад",ShowMain)),
-            Gap(T("Код передаёт состав билда. Локальные заметки, ссылки между билдами и замеры исключены.",12,Soft),6),
-            Gap(code,8),Gap(Row(Gap(encode,0,8),Gap(decode,0,8),save),8),Gap(info,6),Gap(ItemExchange(),12)),14));
+        var cancel=Flat(exchange?"Назад":"Назад к способам импорта",back);cancel.Tag="exchange-back";
+        info.Tag="exchange-status";
+        Page(Box(Stack(Split(T(exchange?"Обмен билдами и поиск вещей":"Импорт кода TB1",24,Ink,true),cancel),
+            Gap(T("Вставьте код TB1. Он передаёт состав билда без локальных заметок, ссылок между билдами и замеров.",12,Soft),6),
+            Gap(code,8),Gap(Row(encode==null?null:Gap(encode,0,8),Gap(decode,0,8),save),8),Gap(info,6),exchange?Gap(ItemExchange(),12):null),14));
     }
 
     FrameworkElement ItemExchange(){

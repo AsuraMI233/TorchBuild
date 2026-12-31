@@ -6,6 +6,60 @@ using System.Windows.Controls;
 
 namespace TorchBuild {
 partial class Planner {
+    static void CheckImportHub(Catalog catalog){
+        string folder=Storage.Folder;
+        Storage.Folder=Path.Combine(folder,"import-hub");
+        Directory.CreateDirectory(Storage.Folder);
+        var plan=new Planner(catalog){ShowInTaskbar=false,Opacity=0,WindowState=System.Windows.WindowState.Normal,Width=900,Height=690};
+        try{
+            plan.Show();plan.LibraryView();plan.UpdateLayout();
+            ClickTag(plan,"library-import");ClickTag(plan,"import-json");
+            string json=Path.Combine(Storage.Folder,"bad.json");
+            File.WriteAllText(json,"{");
+            Find<TextBox>(plan).Single(x=>x.Tag as string=="json-import-path").Text=json;
+            ClickTag(plan,"json-import-apply");
+            Assert(Find<TextBlock>(plan).Single(x=>x.Tag as string=="json-import-status").Text.Length>0&&plan.lib.builds.Count==0,
+                "invalid JSON explains the failure and leaves the library empty");
+            ClickTag(plan,"json-import-back");ClickTag(plan,"import-tb1");
+            var input=Find<TextBox>(plan).Single(x=>x.Tag as string=="exchange-code");
+            input.Text="TB1:???";ClickTag(plan,"exchange-preview");
+            Assert(!SteamButton(plan,"exchange-save").IsEnabled&&Find<TextBlock>(plan)
+                .Single(x=>x.Tag as string=="exchange-status").Text.Contains("не удалось"),"invalid TB1 leaves save disabled");
+            var source=ScenarioTestBuild(catalog);
+            input.Text=BuildExchange.Encode(source);ClickTag(plan,"exchange-preview");
+            var preview=Find<TextBlock>(plan).Single(x=>x.Tag as string=="exchange-status").Text;
+            Assert(preview.Contains(source.Hero(catalog)[source.trait+2])&&!preview.Contains(source.PathFor(catalog).source)&&
+                SteamButton(plan,"exchange-save").IsEnabled,"TB1 shows the localized specialization");
+            ClickTag(plan,"exchange-back");ClickTag(plan,"import-steam");
+            Assert(Find<TextBlock>(plan).Single(x=>x.Tag as string=="steam-log-instructions").Text.Contains("Enable Log")&&
+                !SteamButton(plan,"steam-save").IsEnabled,"Steam instructions appear before the first read");
+            ClickTag(plan,"steam-import-back");ClickTag(plan,"import-cancel");
+            Assert(Find<Button>(plan).Any(x=>x.Tag as string=="library-import")&&!File.Exists(Storage.FileName),
+                "canceling any route returns to the empty library without saving");
+
+            ClickTag(plan,"library-import");ClickTag(plan,"import-json");
+            Storage.ExportBuild(json,source);
+            Find<TextBox>(plan).Single(x=>x.Tag as string=="json-import-path").Text=json;
+            ClickTag(plan,"json-import-apply");
+            Assert(plan.lib.builds.Count==1&&plan.b.id!=source.id,"valid JSON follows the standard import path");
+            ClickTag(plan,"nav-import");ClickTag(plan,"import-tb1");
+            Find<TextBox>(plan).Single(x=>x.Tag as string=="exchange-code").Text=BuildExchange.Encode(source);
+            ClickTag(plan,"exchange-preview");ClickTag(plan,"exchange-save");
+            Assert(plan.lib.builds.Count==2,"valid TB1 creates a separate build");
+
+            string log=Path.Combine(Storage.Folder,"steam.log");
+            File.WriteAllText(log,"Нет снимка\n");plan.ShowSteamImport(log);plan.UpdateLayout();
+            ClickTag(plan,"steam-preview");WaitForSteamPreview(plan);
+            Assert(!SteamButton(plan,"steam-save").IsEnabled&&Find<TextBlock>(plan).Single(x=>x.Tag as string=="steam-import-status")
+                .Text.Contains("нет снимка"),"Steam with no snapshot explains the problem and disables save");
+            File.WriteAllText(log,Login("8003","81")+Dressed("1","1","7349","19")+"end\n");
+            plan.ShowSteamImport(log);plan.UpdateLayout();ClickTag(plan,"steam-preview");WaitForSteamPreview(plan);
+            ClickTag(plan,"steam-save");
+            Assert(Storage.Open(catalog).builds.Count==3,"valid synthetic Steam snapshot follows the standard save path");
+        }finally{plan.Close();Storage.Folder=folder;}
+        Console.WriteLine("OK D36: empty-library import hub, three routes, errors and cancellation");
+    }
+
     static void CheckBuildExchange(Catalog catalog,Planner plan){
         var source=ScenarioTestBuild(catalog);
         source.notes="PRIVATE_NOTES";source.variantRootId="PRIVATE_ROOT";

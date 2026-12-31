@@ -154,8 +154,9 @@ partial class Planner {
     }
 
     FrameworkElement ScenarioTrace(DamageReport report,DamageScenario scenario){
-        var panel=Stack(report.Error==null?T("≈ "+Format(report.Stats["dps"])+" DPS · "+report.Status,19,Gold,true):
-            T(report.Error,14,Red));
+        var panel=Stack(report.Dps.HasValue?T("≈ "+Format(report.Dps.Value)+" DPS · "+report.Status,19,Gold,true):
+            report.Error!=null?(FrameworkElement)T(report.Error,14,Red):
+            Stack(T("DPS недоступен",19,Gold,true),Gap(T(report.Unavailable,14,Soft),6)));
         panel.Children.Add(Gap(ScenarioTarget(scenario),6));
         if(scenario.measurement!=null){
             string label=scenario.measurement.origin==DamageMeasurement.Synthetic?"Синтетический замер":"Игровой замер (ручной ввод)";

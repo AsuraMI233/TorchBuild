@@ -11,7 +11,7 @@ partial class Planner {
     static void Link(Skill skill,string id,int level,int pos=0){skill.links[pos]=new SupportLink{id=id,level=level};}
     static void CheckMechanics(Catalog d,Planner plan){
         var m=d.mechanics;
-        Assert(m.definitions.Length==425&&m.definitions.Count(x=>x.category=="support"&&x.known)==156,"mechanics coverage");
+        Assert(m.definitions.Length==426&&m.Find(DamageCalculator.TrogMageId)!=null&&m.definitions.Count(x=>x.category=="support"&&x.known)==156,"mechanics coverage");
         Assert(m.definitions.Where(x=>x.category=="passive").All(x=>x.reserve.HasValue),"passive reserves");
         var b=new Build{hero=0,level=1,name="Проверка резерва"};b.profile.str=10;b.profile.dex=5;b.profile.intelligence=20;
         var totals=Rules.Totals(b,d);

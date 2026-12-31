@@ -50,24 +50,29 @@ static class Launcher {
 
     static long ReadLong(string value){return Int64.Parse(value,NumberStyles.None,CultureInfo.InvariantCulture);}
     static void Update(WindowsInstall install,string[] args){
-        string file=WindowsInstall.DownloadPath(args[1]);
         var before=install.Current();
         if(before==null)throw new IOException("Отсутствует установленная версия TorchBuild.");
         int pid=WindowsInstall.ProcessId(args[5]);
         long start=ReadLong(args[6]);
-        bool oldClosed=false;
+        string file=null;
         try{
+            file=WindowsInstall.DownloadPath(args[1]);
             var package=new ReleasePackage(ReleasePackage.ParseVersion(args[2]),ReadLong(args[3]),args[4]);
             using(var zip=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read))
-                install.Install(package,zip,null,()=>{
-                    WindowsInstall.WaitForExit(pid,start,install.Exe(before));oldClosed=true;
-                },TimeSpan.FromSeconds(45));
+                install.Install(package,zip,null,()=>WindowsInstall.WaitForExit(pid,start,install.Exe(before)),TimeSpan.FromSeconds(45));
             if(String.Equals(install.LauncherPath,Path.Combine(WindowsInstall.DefaultRoot,WindowsInstall.Launcher),
                 StringComparison.OrdinalIgnoreCase))ShellInstall.Register(install);
-        }catch{
-            if(oldClosed&&install.Current()==before)install.Launch();
+        }catch(Exception failure){
+            try{
+                if(install.Current()==before){
+                    WindowsInstall.WaitForExit(pid,start,install.Exe(before));
+                    install.Launch(before);
+                }
+            }catch(Exception recovery){
+                throw new IOException(failure.Message+"\nНе удалось перезапустить прежнюю версию. "+recovery.Message,failure);
+            }
             throw;
-        }finally{File.Delete(file);}
+        }finally{if(file!=null)File.Delete(file);}
     }
 }
 }

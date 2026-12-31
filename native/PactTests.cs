@@ -111,6 +111,11 @@ partial class Planner {
         Assert(Array.IndexOf(labels,"Питомцы")==Array.IndexOf(labels,"Таланты")+1&&plan.Title.StartsWith("TorchBuild "+Program.Version+" "),
             "top navigation exposes Pets directly next to Talents in the current release");
         ClickTag(plan,"nav-pacts");
+        var firstSlot=PactControl<Button>(plan,"pact-slot-1");
+        Assert(firstSlot.Focusable&&System.Windows.Automation.AutomationProperties.GetName(firstSlot)=="Боевой слот 1: Выбрать питомца"&&
+            System.Windows.Automation.AutomationProperties.GetName(PactControl<Button>(plan,"pact-slot-4")).StartsWith("Трофейный слот 4:")&&
+            System.Windows.Automation.AutomationProperties.GetName(PactControl<TextBox>(plan,"pact-search")).Contains("Поиск"),
+            "empty slots and catalog have distinct accessible names");
         Assert(PactControl<ListBox>(plan,"pact-catalog").Items.Count==114,"default filter shows combat pets");
         PactControl<ComboBox>(plan,"pact-category").SelectedIndex=0;
         Assert(PactControl<ListBox>(plan,"pact-catalog").Items.Count==184,"all named pets available in the catalog");
@@ -124,9 +129,13 @@ partial class Planner {
             matches.Any(name=>name.EndsWith(" · 21120")),"catalog name search includes both Heartbloom variants");
         SelectPact(plan,21220);
         ClickTag(plan,"pact-equip");
-        Assert(!PactControl<Button>(plan,"pact-node-2").IsEnabled,"node two is locked before one");
+        var locked=PactControl<Button>(plan,"pact-node-2");
+        Assert(!locked.IsEnabled&&(string)locked.ToolTip=="Сначала вложите очко в предыдущий узел цепочки.",
+            "node two is locked until the previous point is allocated");
         ClickTag(plan,"pact-node-1");
         ClickTag(plan,"pact-node-2");
+        Assert(PactControl<Button>(plan,"pact-slot-1")==firstSlot&&Find<TextBlock>(firstSlot).Any(text=>text.Text.Contains("боевые очки 2 / 10")),
+            "slot keeps its control and updates visible allocation");
         Assert(PactControl<Button>(plan,"pact-node-7").IsEnabled&&
             !PactControl<Button>(plan,"pact-node-3").IsEnabled,"node seven opens before node three");
         foreach(int point in heart.order.Skip(2).Take(8))ClickTag(plan,"pact-node-"+point);
@@ -137,7 +146,9 @@ partial class Planner {
                 Find<TextBlock>(plan).Any(t=>t.Text.Contains("10 / 10")),"UI rank and allocation C"+rank);
         }
         Assert(neutral.pacts==null&&Find<TextBlock>(plan).Any(t=>t.Text.Contains("урон приспешников"))&&
-            Find<TextBlock>(plan).Any(t=>t.Text.Contains("statId 101010087")),"draft isolation and separate unsupported effects");
+            Find<TextBlock>(plan).Any(t=>t.Text.Contains("Эффект вне расчёта")&&t.Text.Contains("statId 101010087"))&&
+            Find<TextBlock>(firstSlot).Any(text=>text.Text.Contains("C6 · боевые очки 10 / 10")),
+            "draft isolation, visible rank and separate unsupported effects");
         ClickTag(plan,"pact-slot-2");
         SelectPact(plan,21220);
         Assert(!PactControl<Button>(plan,"pact-equip").IsEnabled,"UI duplicate blocked");
@@ -145,6 +156,8 @@ partial class Planner {
         SelectPact(plan,21130);
         ClickTag(plan,"pact-equip");
         Assert(Find<TextBlock>(plan).Any(t=>t.Text.Contains("копирования добычи")&&t.Text.Contains("18%")),"UI shows C1 loot copying");
+        Assert(Find<TextBlock>(PactControl<Button>(plan,"pact-slot-4")).Any(text=>text.Text.Contains("10 трофейных узлов активны")),
+            "loot slot communicates automatic node activation");
         PactControl<ComboBox>(plan,"pact-rank").SelectedIndex=5;
         plan.UpdateLayout();
         Assert(Find<TextBlock>(plan).Any(t=>t.Text.Contains("копирования добычи")&&t.Text.Contains("28%")),"UI shows C6 loot copying");
@@ -162,7 +175,11 @@ partial class Planner {
         plan.lib.builds[plan.lib.builds.IndexOf(neutral)]=saved;
         plan.SelectBuild(saved);plan.UpdateLayout();
         ClickTag(plan,"nav-pacts");
+        ClickTag(plan,"pact-replace");
+        Assert(PactControl<TextBox>(plan,"pact-search").Text==""&&
+            PactControl<ComboBox>(plan,"pact-category").SelectedIndex==1,"replace opens the relevant catalog with no search filter");
         SelectPact(plan,21210);
+        Assert(PactControl<Button>(plan,"pact-equip").Content as string=="Заменить питомца","replacement has an explicit action");
         ClickTag(plan,"pact-equip");
         Assert(PactControl<ComboBox>(plan,"pact-rank").SelectedIndex==0,"replacement starts at C1");
         PactControl<ComboBox>(plan,"pact-rank").SelectedIndex=2;
@@ -172,6 +189,10 @@ partial class Planner {
         Near(Rules.Totals(saved,d)["dps"],100,"replacement leaves no prior combat bonus");
         ClickTag(plan,"nav-pacts");ClickTag(plan,"pact-remove");ClickTag(plan,"pact-save");
         Assert(saved.pacts[0]==null&&saved.pacts[3].id==21130,"removal clears only the selected slot");
+        string beforeCancel=File.ReadAllText(Storage.FileName);
+        ClickTag(plan,"nav-pacts");ClickTag(plan,"pact-slot-4");ClickTag(plan,"pact-remove");ClickTag(plan,"pact-cancel");
+        Assert(saved.pacts[3].id==21130&&File.ReadAllText(Storage.FileName)==beforeCancel,"cancel discards draft removal");
+        Console.WriteLine("OK D37: accessible pet slots, ranks, live points, replace/remove and cancel");
         Console.WriteLine("OK Pactspirits: 184 entries, ranks, zero points, type bonuses, loot, WPF and JSON ("+mode+")");
     }
 

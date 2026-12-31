@@ -8,6 +8,7 @@ namespace TorchBuild {
 sealed class DamagePacket {
     public int SourceSlot;
     public double ActionShare=1;
+    internal bool FixedRate;
     public int Phase=-1;
     public string HitName;
     public DamageType[] Path;
@@ -25,12 +26,20 @@ sealed class DamageReport {
     public readonly List<string> Limitations=new List<string>();
     public readonly List<string> Trace=new List<string>();
     public DamageScenarioReport Scenario;
-    public string Error;
-    public string Status {get{return Error!=null?"Ошибка":Unknown.Count>0?"Частичная оценка":"Оценка";}}
+    public DamageReport ErosionMagus,Rockfall;
+    public string Error,Unavailable;
+    public double? Dps{
+        get{
+            double value;
+            return Error==null&&Unavailable==null&&Stats.TryGetValue("dps",out value)?(double?)value:null;
+        }
+    }
+    public string Status {get{return Error!=null?"Ошибка":Unavailable!=null?"Нет оценки":Unknown.Count>0?"Частичная оценка":"Оценка";}}
 }
 static class DamageComparison {
     public static string CoverageIssue(DamageReport report){
         if(report.Error!=null)return report.Error;
+        if(report.Unavailable!=null)return report.Unavailable;
         if(report.Unknown.Count>0)return report.Unknown[0];
         if(report.Packets.Count==0)return "Нет рассчитанных попаданий.";
         return null;
@@ -52,8 +61,12 @@ static class DamageComparison {
         return null;
     }
 }
-static class DamageCalculator {
+static partial class DamageCalculator {
     public static readonly string[] Types={"Физический","Молния","Холод","Огонь","Эрозия","Тип неизвестен"};
+    internal const string SpikeWeaponRequirement="Морозный шип требует одноручный меч, коготь или кинжал.";
+    internal const string MoonsDawnWeaponRequirement="Лунный рассвет требует жезл, посох, трость, волшебный жезл или меч.";
+    static readonly string[] FlatTypes={"физического урона","урона молнией","урона холодом","урона огнем","урона эрозией"};
+    const double CalculatedActionLimit=30;
     const int PhysicalMask=1<<(int)DamageType.Physical,ColdMask=1<<(int)DamageType.Cold;
     const int ElementalMask=ColdMask|(1<<(int)DamageType.Lightning)|(1<<(int)DamageType.Fire);
     static readonly Regex FlatLine=new Regex(@"^(?:Добавляет )?(\d+(?:\.\d+)?) - (\d+(?:\.\d+)?) (?:ед\. )?(физического урона|урона молнией|урона холодом|урона огнем|урона эрозией)(.*)$");
@@ -70,7 +83,7 @@ static class DamageCalculator {
 
     sealed class AttackHand {
         public DamageRange[] Ranges;
-        public double BaseRate,Crit;
+        public double BaseRate,Crit,BladeCrit;
         public string Name;
     }
 
@@ -80,8 +93,13 @@ static class DamageCalculator {
 
     public static DamageReport[] EvaluateAgainst(Catalog d,double[] targetResistance,params Build[] builds){
         var target=targetResistance==null?null:targetResistance.Select(value=>(double?)value).ToArray();
-        return EvaluateReports(builds.Select(b=>b.scenario==null?CompileSource(d,b,0,b.damage,target):
-            b.scenario.Compile(d,b)).ToArray());
+        var reports=builds.Select(build=>{
+            var report=build.scenario==null?CompileSource(d,build,0,build.damage,target):build.scenario.Compile(d,build);
+            report.ErosionMagus=CompileErosionMagus(d,build,build.erosionMagus);
+            report.Rockfall=CompileRockfall(d,build,build.rockfall);
+            return report;
+        }).ToArray();
+        return EvaluateReports(reports);
     }
 
     internal static DamageReport EvaluateSource(Catalog d,Build build,int slot,DamageProfile profile,double?[] target=null){
@@ -89,18 +107,25 @@ static class DamageCalculator {
     }
 
     static DamageReport[] EvaluateReports(DamageReport[] reports){
-        var packets=reports.SelectMany(x=>x.Packets).ToArray();
+        var calculated=reports.Concat(reports.SelectMany(report=>new[]{report.ErosionMagus,report.Rockfall})
+            .Where(minion=>minion!=null)).ToArray();
+        var packets=calculated.SelectMany(report=>report.Packets).ToArray();
         var results=DamageBackend.Evaluate(packets.Select(x=>x.Input).ToArray());
         for(int i=0;i<packets.Length;i++)packets[i].Result=results[i];
-        foreach(var report in reports){
-            if(report.Scenario==null){if(report.Error==null)SummarizeSource(report);}
+        foreach(var report in calculated){
+            if(report.Scenario==null)SummarizeSource(report);
             else report.Scenario.Summarize(report);
         }
         return reports;
     }
 
     internal static void SummarizeSource(DamageReport report){
-        report.Stats["hit"]=report.Packets.Sum(p=>p.Result.Expected*p.Input.Hits*p.Input.HitChance*p.Input.Overlap*p.ActionShare);
+        if(report.Error!=null||report.Unavailable!=null){
+            report.Stats.Remove("hit");report.Stats.Remove("dps");
+            return;
+        }
+        report.Stats["hit"]=report.Packets.Where(p=>!p.FixedRate)
+            .Sum(p=>p.Result.Expected*p.Input.Hits*p.Input.HitChance*p.Input.Overlap*p.ActionShare);
         report.Stats["dps"]=report.Packets.Sum(p=>p.Result.Dps);
     }
 
@@ -113,12 +138,31 @@ static class DamageCalculator {
         string projectileIssue=BuildRules.HistoricalSkillIssue(b,d,skill);
         if(projectileIssue!=null)return new DamageReport{Error=projectileIssue,Stats=Rules.Collect(b,d,skill,pactEffects)};
         var report=new DamageReport{Stats=Rules.Collect(b,d,skill,pactEffects)};
+        if(DamageScenario.SkillId(d,skill)==TrogMageId){
+            report.Unavailable=TrogMagePlayerIssue;
+            return report;
+        }
+        report.Error=SpikeWeaponIssue(d,skill,b.gear[4])??MoonsDawnWeaponIssue(d,skill,b.gear[4],report)??
+            SpectralSlashWeaponIssue(d,skill,b.gear[4],report);
+        if(report.Error!=null)return report;
+        if(b.scenario==null&&b.publicGuideCoverage!=null)
+            report.Unknown.AddRange(b.publicGuideCoverage.missing);
+        if(slot==0&&skill==null&&b.publicGuideCoverage!=null&&b.publicGuideCoverage.mainMissing!=null){
+            report.Unavailable=b.publicGuideCoverage.mainMissing;
+            return report;
+        }
+        if(profile==null||profile.buildBonuses){
+            var gaps=PassiveCoverage.Ordered(b.passiveCoverage);
+            if(gaps!=null)report.Unknown.AddRange(gaps.Select(gap=>gap.Describe()));
+        }
         try{
-            Compile(d,b,skill,profile,report,targetResistance,pactEffects,activations.HasValue);
+            Compile(d,b,slot,skill,profile,report,targetResistance,pactEffects,activations.HasValue);
             foreach(var packet in report.Packets){
                 packet.SourceSlot=slot;
-                if(activations.HasValue)packet.Input.Actions=activations.Value*packet.ActionShare;
-                packet.Input.Uptime=uptime;
+                if(!packet.FixedRate){
+                    if(activations.HasValue)packet.Input.Actions=activations.Value*packet.ActionShare;
+                    packet.Input.Uptime=uptime;
+                }
                 if(!packet.Input.Valid())throw new ArgumentException("Один из множителей после объединения вышел за пределы модели.");
             }
             if(activations.HasValue)report.Trace.Add("Использована фактическая частота источника за весь интервал.");
@@ -131,11 +175,11 @@ static class DamageCalculator {
         return report;
     }
 
-    static void Compile(Catalog d,Build b,Skill main,DamageProfile p,DamageReport report,double?[] targetResistance,
+    static void Compile(Catalog d,Build b,int sourceSlot,Skill main,DamageProfile p,DamageReport report,double?[] targetResistance,
         Pactspirits.Applied[] pactEffects,bool measuredRate){
         var s=report.Stats;
         if(main==null){
-            report.Unknown.Add("Выберите основной навык.");
+            report.Unavailable="Выберите основной навык.";
             s["rate"]=p==null?Math.Max(0,s.V("aps")*(1+s.V("speed")/100)):0;
             return;
         }
@@ -160,9 +204,21 @@ static class DamageCalculator {
             report.CachedUniqueUncertainty=GearCoverage.DependsOnCachedUnique(b,true,false,false);
             report.Unknown.AddRange(GearCoverage.ForDamage(b,true,false,false));
             double rate=Math.Max(0,s.V("aps")*(1+s.V("speed")/100)*(whirl?2:1));
+            if(!measuredRate&&rate>CalculatedActionLimit){
+                rate=CalculatedActionLimit;
+                report.Trace.Add("Расчётная частота ограничена 30/с по правилам SS14.");
+            }
             s["rate"]=rate;
+            if(b.publicGuideCoverage!=null&&!b.summaryExplicit&&DamageSkills.IsDirectSpell(DamageSkills.Id(d,main))){
+                report.Unavailable="Для базового урона этого заклинания откройте карточку SS14.";
+                return;
+            }
             double flat=Math.Max(0,s.V("flat"));
-            if(flat==0)report.Unknown.Add("В старом билде не задан базовый урон.");
+            if(flat==0){
+                report.Unavailable=skillTags.Contains("Заклинание")?"В сводном профиле не задан базовый урон заклинания.":
+                    "В сводном профиле не задан базовый урон навыка.";
+                return;
+            }
             report.Unknown.Add("Старая сводная база без разбивки по типам и сопротивлениям. Подробный режим включается в настройках.");
             if(whirl)report.Unknown.Add("Водоворот представлен обычным ударом. Строгий удар и особые условия наведения не моделируются.");
             if(knownPacts.Any(item=>item.Effect.TypeMask!=0||item.Effect.kind=="coldPen"||item.Effect.kind=="lightningPen"))
@@ -181,7 +237,8 @@ static class DamageCalculator {
             ss14=null;
         }
         report.CardMode=ss14!=null;
-        bool spell=ss14!=null&&ss14.skillId==DamageSkills.FrostBolt;
+        var spellCard=ss14==null?null:DamageSkills.Spell(ss14.skillId);
+        bool spell=spellCard!=null;
         bool spike=ss14!=null&&ss14.skillId==DamageSkills.FrostSpike;
         var tags=skillTags.Split(',').Select(t=>t.Trim()).ToArray();
         var mainWeapon=WeaponBasis(b.gear[4],d);
@@ -189,37 +246,45 @@ static class DamageCalculator {
         bool secondHand=b.gear[4]==null||!b.gear[4].IsTwoHanded(d);
         report.CachedUniqueUncertainty=GearCoverage.DependsOnCachedUnique(b,p.buildBonuses,useWeapon,secondHand);
         report.Unknown.AddRange(GearCoverage.ForDamage(b,p.buildBonuses,useWeapon,secondHand));
-        var hand=new AttackHand{Ranges=p.damage,BaseRate=p.rate,Crit=p.crit};
+        var hand=new AttackHand{Ranges=p.damage,BaseRate=p.rate,Crit=p.crit,BladeCrit=p.crit};
         var hands=new[]{hand};
         var offWeapon=WeaponBasis(b.gear[9],d);
         bool dualWield=spike&&SpikeWeapon(mainWeapon)&&SpikeWeapon(offWeapon);
         var supports=spike?DamageSkills.ReadSpikeSupports(main,dualWield,report):null;
+        double critInc=p.buildBonuses?s.V("critInc"):0;
+        double bladeCritInc=p.buildBonuses?s.V("projectileCritInc"):0;
         bool rosa=spike&&b.PathFor(d).source=="Unsullied_Blade";
         if(rosa){
             report.Unknown.Add("Роза: Мир ртути, Крещение и остальные эффекты черт вне расчёта.");
             if(p.buildBonuses&&s.V("incSpell")!=0)
                 report.Trace.Add("Непорочный клинок: обычный безусловный урон от заклинаний применяется к атаке.");
         }
+        DamageRange[] spellEquipment=null;
         if(spell){
-            hand.Ranges=DamageSkills.SpellRanges(ss14,main.level,report);
-            hand.BaseRate=1.54;
-            report.Trace.Add("Добавленный урон и итоговый крит заклинания заданы вручную.");
+            bool direct=DamageSkills.IsDirectSpell(ss14.skillId);
+            spellEquipment=direct&&p.buildBonuses?SpellEquipmentRanges(b,d,report):null;
+            hand.Ranges=DamageSkills.SpellRanges(ss14,main.level,report,spellEquipment);
+            hand.BaseRate=spellCard.Rate;
+            report.Trace.Add(direct?"Ручной добавленный урон вводится сверх подтверждённых прибавок экипировки. Итоговый шанс крита задан вручную.":
+                "Добавленный урон и итоговый крит заклинания заданы вручную.");
         }else if(p.weapon&&spike){
             var weaponSlots=dualWield?new[]{4,9}:new[]{4};
             hands=weaponSlots.Select(slot=>{
                 var attack=new AttackHand{Name=Rules.Slots[slot]};
-                attack.Ranges=ReadWeapon(b,d,tags,report,measuredRate,out attack.BaseRate,out attack.Crit,slot,true,
-                    p.buildBonuses?s.V("critInc"):0);
-                if(p.weaponCrit&&attack.Crit==0)report.Unknown.Add(attack.Name+": базовый рейтинг крита не подтверждён.");
-                if(!p.weaponCrit)attack.Crit=p.crit;
+                double weaponCrit;
+                attack.Ranges=ReadWeapon(b,d,tags,report,measuredRate,out attack.BaseRate,out weaponCrit,slot,true);
+                if(p.weaponCrit&&weaponCrit==0)report.Unknown.Add(attack.Name+": базовый рейтинг крита не подтверждён.");
+                attack.Crit=p.weaponCrit?WeaponCritChance(weaponCrit,critInc):p.crit;
+                attack.BladeCrit=p.weaponCrit?WeaponCritChance(weaponCrit,critInc+bladeCritInc):p.crit;
                 return attack;
             }).ToArray();
             if(b.gear[9]!=null&&(b.gear[9].IsSteamReference()||offWeapon!=null&&!SpikeWeapon(offWeapon)))
                 report.Unknown.Add("Для Морозного шипа не подтверждено подходящее оружие во второй руке.");
         }else if(p.weapon){
-            hand.Ranges=ReadWeapon(b,d,tags,report,measuredRate,out hand.BaseRate,out hand.Crit);
-            if(p.weaponCrit&&hand.Crit==0)report.Unknown.Add("Базовый крит основной руки не подтверждён.");
-            if(!p.weaponCrit)hand.Crit=p.crit;
+            double weaponCrit;
+            hand.Ranges=ReadWeapon(b,d,tags,report,measuredRate,out hand.BaseRate,out weaponCrit);
+            if(p.weaponCrit&&weaponCrit==0)report.Unknown.Add("Базовый крит основной руки не подтверждён.");
+            hand.Crit=p.weaponCrit?WeaponCritChance(weaponCrit,critInc):p.crit;
         }
         if(!spell)report.Trace.Add(hands.Length==2?"Руки чередуются. Локальные прибавки действуют на свою руку, общие входят в каждый удар.":
             p.weapon?"База из основной руки и распознанных плоских прибавок к атакам.":
@@ -233,7 +298,7 @@ static class DamageCalculator {
         }
         if(!spell)report.Trace.Add(!p.weapon||!p.weaponCrit?"Шанс крита задан вручную.":
             spike?"Шанс крита из рейтинга каждой руки с обычными бонусами.":
-            "Шанс крита из базового рейтинга основной руки.");
+            "Шанс крита из рейтинга основной руки с учтёнными глобальными бонусами.");
         double critMultiplier=p.autoCritMultiplier?(p.buildBonuses?s.V("multi"):Math.Max(100,b.@base.V("multi"))):p.critMultiplier;
         report.Trace.Add("Множитель крита "+Value(critMultiplier)+"% · "+(p.autoCritMultiplier?
             p.buildBonuses?"авто по текущему билду.":"авто по базовой характеристике, бонусы билда отключены.":"введён вручную."));
@@ -248,28 +313,38 @@ static class DamageCalculator {
             double second=rateNow;
             rateNow=first>0&&second>0?2/(1/first+1/second):0;
             if(!measuredRate)report.Trace.Add("Цикл Dual Onslaught: "+Value(first)+"/с и "+Value(second)+
-                "/с → "+Value(Math.Min(30,rateNow))+" применения/с.");
+                "/с → "+Value(Math.Min(CalculatedActionLimit,rateNow))+" применения/с.");
             if(hands.Length==2)report.Unknown.Add("Рука первого применения Dual Onslaught неизвестна. Итог усредняет обе фазы.");
         }
-        bool capped=ss14!=null&&rateNow>30;
-        if(capped)rateNow=30;
+        bool capped=!measuredRate&&rateNow>CalculatedActionLimit;
+        if(capped)rateNow=CalculatedActionLimit;
         s["rate"]=rateNow;s["crit"]=hands.Average(attack=>attack.Crit);s["multi"]=critMultiplier;
         s["flat"]=hands.Average(attack=>attack.Ranges.Sum(x=>(x.min+x.max)/2));
         if(!measuredRate&&!dualOnslaught)report.Trace.Add("Частота "+Value(baseRate)+" × "+Value(Math.Max(0,1+speed/100))+" × "+
             Value(1+p.speedMore/100)+(whirl?" × 2 (Водоворот)":"")+
             (capped?" · предел 30/с":"")+" = "+Value(rateNow)+"/с.");
-        if(s["flat"]==0)report.Unknown.Add("В модели нет базового урона.");
+        if(s["flat"]==0){
+            report.Unavailable=p.weapon?"Не удалось определить базовый урон оружия.":
+                "В ручном профиле не заданы диапазоны базового урона.";
+            return;
+        }
         double factor=whirl?Rules.Whirl[main.level-1]/100.0:p.factor/100;
         double skillMore=1;
         List<DamageSkills.Hit> hits=null;
+        DamageSkills.Hit secondary=null;
         var conversions=p.conversions;
         if(ss14!=null){
             report.Trace.Add("По карточке SS14 · уровень "+main.level+".");
             hits=DamageSkills.CompileHits(main,ss14,report,out skillMore);
             factor=spell?1:DamageSkills.AttackFactor(ss14.skillId,main.level);
             if(spell){
-                double condensation=1/(1+.55*(rateNow/baseRate-1));
-                report.Trace.Add("Формирование стрелы: "+Value(condensation)+" с · 55% влияния скорости. DPS рассчитан для установившейся частоты.");
+                var special=GuideSupports.For(b,sourceSlot);
+                secondary=DamageSkills.SecondarySpellHit(ss14,report,special);
+                if(ss14.skillId==DamageSkills.ScorchingBeam)skillMore*=DamageSkills.BeamGuideMore(special,report);
+                if(ss14.skillId==DamageSkills.FrostBolt&&!measuredRate){
+                    double condensation=1/(1+.55*(rateNow/baseRate-1));
+                    report.Trace.Add("Формирование стрелы: "+Value(condensation)+" с · 55% влияния скорости. DPS рассчитан для установившейся частоты.");
+                }
             }else{
                 int to=(int)(ss14.skillId==DamageSkills.FrostSpike?DamageType.Cold:DamageType.Fire);
                 conversions=conversions.Where(c=>c.from!=0||c.to!=to)
@@ -281,19 +356,27 @@ static class DamageCalculator {
         for(int index=0;index<hands.Length;index++)
             CompileHand(report,p,hands[index],index,hands.Length,rateNow,conversions,hits,supports,
                 factor,skillMore,targetResistance,knownPacts,rosa);
+        if(secondary!=null){
+            var component=new AttackHand{Ranges=DamageSkills.SpellRanges(ss14,main.level,report,spellEquipment,secondary),Crit=hand.Crit};
+            CompileHand(report,p,component,0,1,rateNow,conversions,new List<DamageSkills.Hit>{secondary},null,
+                factor,skillMore,targetResistance,knownPacts,rosa);
+        }
     }
 
     static void CompileHand(DamageReport report,DamageProfile p,AttackHand hand,int index,int handCount,double rate,
         DamageConversion[] conversions,List<DamageSkills.Hit> hits,DamageSkills.SpikeSupports supports,double factor,
         double skillMore,double?[] targetResistance,Pactspirits.Applied[] knownPacts,bool rosa){
+        var s=report.Stats;
+        double critMultiplier=s.V("multi")/100;
+        double bladeCritMultiplier=p.buildBonuses&&p.autoCritMultiplier?
+            Math.Max(1,critMultiplier+s.V("projectileCritMulti")/100):critMultiplier;
         foreach(var packet in Convert(hand.Ranges,conversions,report)){
-            var s=report.Stats;
             double increased=p.buildBonuses?s.V("inc")/100:0;
             var groups=new Dictionary<int,double>();
             var terms=new List<string>();
             if(p.buildBonuses)terms.Add("Из билда "+Value(increased*100)+"%");
             int mask=packet.Path.Aggregate(0,(a,t)=>a|(1<<(int)t));
-            if(p.buildBonuses&&supports!=null){
+            if(p.buildBonuses&&report.CardMode){
                 if((mask&PhysicalMask)!=0)AddTypedIncrease(s,"incPhysical","Физический урон",terms,ref increased);
                 if((mask&ElementalMask)!=0)AddTypedIncrease(s,"incElemental","Стихийный урон",terms,ref increased);
                 if((mask&ColdMask)!=0)AddTypedIncrease(s,"incCold","Урон холодом",terms,ref increased);
@@ -321,7 +404,7 @@ static class DamageCalculator {
             string defense=resist.HasValue?"Защита "+Value(resist.Value)+"%, пробивание "+Value(penetration)+"%":
                 "Защита неизвестна";
             if(hits==null)
-                Add(report,packet,factor,Math.Max(-1,increased),more,mitigation,hand.Crit/100,s.V("multi")/100,rate,terms.ToArray(),defense);
+                Add(report,packet,factor,Math.Max(-1,increased),more,mitigation,hand.Crit/100,critMultiplier,rate,terms.ToArray(),defense);
             else{
                 if(skillMore!=1)terms.Add("Условия навыка ×"+Value(skillMore));
                 bool cycle=supports!=null&&supports.DualOnslaught;
@@ -330,16 +413,22 @@ static class DamageCalculator {
                 for(int phase=0;phase<phases;phase++){
                     bool second=cycle&&(handCount==2?index!=phase:phase==1);
                     foreach(var hit in hits){
+                        bool blade=supports!=null&&!hit.Melee;
                         double supportMore=supports==null?1:supports.Damage*(hit.Melee?supports.Melee:1)*(second?1.35:1);
                         string name=(hand.Name==null?"":hand.Name+" · ")+
                             (cycle?(second?"2-е применение · ":"1-е применение · "):"")+hit.Name;
                         Add(report,packet,factor,Math.Max(-1,increased),more*skillMore*supportMore,mitigation,
-                            hand.Crit/100,s.V("multi")/100,rate*share,terms.ToArray(),defense,hit,name,share,
+                            (blade?hand.BladeCrit:hand.Crit)/100,blade?bladeCritMultiplier:critMultiplier,
+                            (hit.FixedRate??rate)*share,terms.ToArray(),defense,hit,name,share,
                             cycle&&handCount==2?phase:-1);
                     }
                 }
             }
         }
+    }
+
+    static double WeaponCritChance(double baseChance,double increased){
+        return Math.Min(100,baseChance*Math.Max(0,1+increased/100));
     }
 
     static void AddTypedIncrease(Stats stats,string key,string title,List<string> terms,ref double increased){
@@ -382,7 +471,14 @@ static class DamageCalculator {
     }
 
     static bool SpikeWeapon(Item basis){
-        return basis!=null&&!basis.two&&(basis.pool=="One-Handed_Sword"||basis.pool=="Dagger"||basis.pool=="Claw");
+        return basis!=null&&basis.slot==4&&!basis.two&&(basis.pool=="One-Handed_Sword"||basis.pool=="Dagger"||basis.pool=="Claw");
+    }
+
+    internal static string SpikeWeaponIssue(Catalog catalog,Skill skill,Gear mainHand){
+        if(mainHand==null||DamageSkills.Id(catalog,skill)!=DamageSkills.FrostSpike)return null;
+        var basis=mainHand.Basis(catalog);
+        return basis==null||SpikeWeapon(basis)?null:
+            "Основная рука «"+mainHand.name+"» несовместима с навыком. "+SpikeWeaponRequirement;
     }
 
     internal static bool HasAddedAttackDamage(string description){
@@ -390,8 +486,61 @@ static class DamageCalculator {
             .Any(part=>part.Contains("урона")&&(part.EndsWith("к атакам")||part.EndsWith("к атакам и заклинаниям")));
     }
 
+    static string MoonsDawnWeaponIssue(Catalog catalog,Skill skill,Gear mainHand,DamageReport report){
+        if(DamageSkills.Id(catalog,skill)!=DamageSkills.MoonsDawn)return null;
+        var basis=mainHand==null?null:mainHand.Basis(catalog);
+        switch(basis==null?null:basis.pool){
+            case "Wand":case "Tin_Staff":case "Cane":case "Scepter":
+            case "One-Handed_Sword":case "Two-Handed_Sword":
+                return null;
+            case "Bow":case "Crossbow":case "Claw":case "Dagger":case "Fire_Cannon":case "Musket":case "Pistol":
+            case "One-Handed_Axe":case "Two-Handed_Axe":case "One-Handed_Hammer":case "Two-Handed_Hammer":
+            case "STR_Shield":case "DEX_Shield":case "INT_Shield":
+                return MoonsDawnWeaponRequirement+" Выбрано: "+basis.type+".";
+            default:
+                report.Unknown.Add(MoonsDawnWeaponRequirement+" Совместимость оружия не подтверждена.");
+                return null;
+        }
+    }
+
+    static string SpectralSlashWeaponIssue(Catalog catalog,Skill skill,Gear mainHand,DamageReport report){
+        if(DamageScenario.SkillId(catalog,skill)!="Spectral_Slash")return null;
+        const string requirement="Удар клона требует меч, топор или молот.";
+        var basis=mainHand==null?null:mainHand.Basis(catalog);
+        switch(basis==null?null:basis.pool){
+            case "One-Handed_Sword":case "Two-Handed_Sword":case "One-Handed_Axe":case "Two-Handed_Axe":
+            case "One-Handed_Hammer":case "Two-Handed_Hammer":return null;
+            case "Bow":case "Crossbow":case "Claw":case "Dagger":case "Fire_Cannon":case "Musket":case "Pistol":
+            case "Wand":case "Tin_Staff":case "Cane":case "Scepter":case "STR_Shield":case "DEX_Shield":case "INT_Shield":
+                return requirement+" Выбрано: "+basis.type+".";
+            default:
+                report.Unknown.Add(requirement+" Совместимость оружия не подтверждена.");
+                return null;
+        }
+    }
+
+    static DamageRange[] SpellEquipmentRanges(Build build,Catalog catalog,DamageReport report){
+        var ranges=Enumerable.Range(0,5).Select(index=>new DamageRange()).ToArray();
+        foreach(var item in build.gear.Where(gear=>gear!=null)){
+            foreach(string part in item.Lines(catalog).SelectMany(line=>line.Split(new[]{" · "},StringSplitOptions.RemoveEmptyEntries))){
+                var match=FlatLine.Match(part.Replace('ё','е'));
+                if(!match.Success)continue;
+                string scope=match.Groups[4].Value.Trim();
+                if(scope!="к заклинаниям"&&scope!="к атакам и заклинаниям")continue;
+                var range=ranges[Array.IndexOf(FlatTypes,match.Groups[3].Value)];
+                range.min+=Choice.Num(match.Groups[1].Value);
+                range.max+=Choice.Num(match.Groups[2].Value);
+            }
+        }
+        for(int i=0;i<ranges.Length;i++){
+            if(ranges[i].max>0)
+                report.Trace.Add("Добавлено экипировкой до эффективности навыка · "+Types[i]+" "+Value(ranges[i].min)+"–"+Value(ranges[i].max)+".");
+        }
+        return ranges;
+    }
+
     static DamageRange[] ReadWeapon(Build b,Catalog d,string[] tags,DamageReport report,bool measuredRate,
-        out double rate,out double chance,int handSlot=4,bool spike=false,double critInc=0){
+        out double rate,out double chance,int handSlot=4,bool spike=false){
         var ranges=Enumerable.Range(0,5).Select(i=>new DamageRange()).ToArray();
         rate=0;chance=0;
         var weapon=b.gear[handSlot];
@@ -401,7 +550,7 @@ static class DamageCalculator {
             return ranges;
         }
         if(spike&&!SpikeWeapon(basis)){
-            report.Unknown.Add("Морозный шип требует одноручный меч, коготь или кинжал. Укажите проверенную базу вручную.");
+            report.Unknown.Add(SpikeWeaponRequirement+" Укажите проверенную базу вручную.");
             return ranges;
         }
         var local=new Stats();
@@ -412,8 +561,7 @@ static class DamageCalculator {
             var m=Regex.Match(line,@"^(\d+(?:\.\d+)?) показателя крита$");
             if(m.Success)chance=Choice.Num(m.Groups[1].Value)/100;
         }
-        if(spike)chance*=Math.Max(0,1+local.V("localCrit")/100)*Math.Max(0,1+critInc/100);
-        chance=Math.Min(100,chance);
+        if(spike)chance*=Math.Max(0,1+local.V("localCrit")/100);
         if(!spike&&WeaponBasis(b.gear[9],d)!=null)
             report.Unknown.Add("Попадания второй руки не моделируются.");
         for(int slot=0;slot<b.gear.Length;slot++){
@@ -425,7 +573,7 @@ static class DamageCalculator {
                 string tail=m.Groups[4].Value.Trim();
                 bool localDamage=tail=="к предмету"||tail==""&&(spike||m.Groups[3].Value=="физического урона");
                 if(localDamage?slot!=handSlot:tail!="к атакам"&&tail!="к атакам и заклинаниям")continue;
-                int type=Array.IndexOf(new[]{"физического урона","урона молнией","урона холодом","урона огнем","урона эрозией"},m.Groups[3].Value);
+                int type=Array.IndexOf(FlatTypes,m.Groups[3].Value);
                 double scalar=localDamage&&type==0?Math.Max(0,1+local.V("localPhys")/100):1;
                 ranges[type].min+=scalar*Choice.Num(m.Groups[1].Value);
                 ranges[type].max+=scalar*Choice.Num(m.Groups[2].Value);
@@ -434,7 +582,7 @@ static class DamageCalculator {
         if(b.@base.V("flat")!=0||b.gear.Any(g=>g!=null&&g.mods.V("flat")!=0)||b.skills.Any(k=>k!=null&&k.mods.V("flat")!=0))
             report.Unknown.Add("Плоские поправки без типа пропущены в типизированной базе.");
         report.Limitations.Add(spike?"Условные свойства экипировки, ауры и дополнительные срабатывания вне расчёта.":
-            "Сложные свойства экипировки и поправки к рейтингу крита проверяйте вручную.");
+            "Сложные свойства экипировки и локальные поправки к рейтингу крита проверяйте вручную.");
         return ranges;
     }
 
@@ -462,7 +610,8 @@ static class DamageCalculator {
     static void Add(DamageReport report,RangePath path,double factor,double increased,double more,
         double mitigation,double crit,double multiplier,double rate,string[] terms,string defense,DamageSkills.Hit hit=null,
         string hitName=null,double share=1,int phase=-1){
-        report.Packets.Add(new DamagePacket{Path=path.Path,Modifiers=terms,Defense=defense,HitName=hitName,ActionShare=share,Phase=phase,Input=new DamageHit{
+        report.Packets.Add(new DamagePacket{Path=path.Path,Modifiers=terms,Defense=defense,HitName=hitName,ActionShare=share,
+            Phase=phase,FixedRate=hit!=null&&hit.FixedRate.HasValue,Input=new DamageHit{
             Min=path.Min,Max=path.Max,Factor=factor,Increased=increased,More=more,Mitigation=mitigation,
             Crit=crit,CritMultiplier=multiplier,Actions=rate,Hits=hit==null?1:hit.Count,
             HitChance=hit==null?1:hit.Chance,Uptime=1,Overlap=hit==null?1:hit.Weight

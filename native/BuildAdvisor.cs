@@ -54,6 +54,7 @@ sealed class AdviceResult {
 }
 
 static class BuildAdvisor {
+    const string CachedUniqueDamageIssue="Для урона пропущены варианты, зависящие от неподтверждённых уникальных свойств.";
     static readonly string[] Offense={"inc","speed","multi"};
     static readonly string[] Defense={"hp","es","armor","fire","cold","light","decay"};
     static readonly string[] DefenseNodes=Defense.Concat(new[]{"hpPct","esPct","armorPct"}).ToArray();
@@ -88,6 +89,14 @@ static class BuildAdvisor {
         if(options.FreePoints<0||options.FreePoints>TalentPlan.Evaluate(source)[0].Remaining||options.Budget<0){
             result.Issues.Add("Подтверждённые свободные очки должны помещаться в остаток плана. Бюджет указывается целым неотрицательным числом.");
             return result;
+        }
+        if(options.Goal==AdviceGoal.Damage){
+            var baseline=DamageCalculator.Evaluate(catalog,source)[0];
+            if(baseline.Unavailable!=null){
+                result.Issues.Add("Совет по DPS недоступен. "+baseline.Unavailable);
+                if(baseline.CachedUniqueUncertainty)result.Issues.Add(CachedUniqueDamageIssue);
+                return result;
+            }
         }
         var steps=new List<AdviceStep>();
         if(options.FreePoints>0)steps.AddRange(TalentSteps(catalog,source,options.Goal));
@@ -323,8 +332,7 @@ static class BuildAdvisor {
             if(result.Uncertainty==null)
                 return Numeric(result,"DPS",reports[0].Stats.V("dps"),reports[1].Stats.V("dps"));
             if(reports.Any(report=>report.CachedUniqueUncertainty)){
-                const string explanation="Для урона пропущены варианты, зависящие от неподтверждённых уникальных свойств.";
-                if(issues!=null&&!issues.Contains(explanation))issues.Add(explanation);
+                if(issues!=null&&!issues.Contains(CachedUniqueDamageIssue))issues.Add(CachedUniqueDamageIssue);
                 return null;
             }
             var main=source.scenario==null?null:source.scenario.sources.FirstOrDefault(row=>row.slot==0&&row.mode!=DamageSource.Off);

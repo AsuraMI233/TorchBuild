@@ -69,7 +69,128 @@ partial class Planner {
         overview();ClickTag(plan,"dps-open-report");
         Assert(Find<TextBlock>(plan).Any(text=>text.Text.Contains("Нет рассчитанных попаданий для разбивки")),"empty build explains the missing packets");
         ClickTag(plan,"dps-report-back");
+        CheckSpikeWeaponRestriction(catalog,plan);
+        CheckDamageEditorPrecision(catalog,plan);
+        CheckScenarioSummaryCopy(catalog,plan);
         Console.WriteLine("OK D33.1: read-only DPS report, scenario sources, target, compared and uncomparable measurements, legacy/empty and return");
+    }
+
+    static void CheckScenarioSummaryCopy(Catalog catalog,Planner plan){
+        var original=ScenarioTestBuild(catalog);
+        original.scenario.sources=original.scenario.sources.Take(1).ToArray();
+        original.scenario.measurement=original.scenario.Capture(original,2000,20,DamageMeasurement.Synthetic,DamageMeasurement.ModeledHits);
+        string snapshot=original.scenario.Snapshot(original);
+        string measurement=original.scenario.measurement.sha256;
+        plan.SelectBuild(original);plan.EditDamage();plan.UpdateLayout();
+        string bytes=File.ReadAllText(Storage.FileName);
+        int count=plan.lib.builds.Count;
+        ClickTag(plan,"dps-summary");
+        Assert(Find<TextBox>(plan).Any(field=>field.Tag as string=="dps-summary-copy-name")&&
+            !Find<Button>(plan).Any(button=>button.Tag as string=="dps-summary-apply"),"scenario can only switch via an explicit copy");
+        ClickTag(plan,"dps-summary-cancel");
+        Assert(plan.b==original&&File.ReadAllText(Storage.FileName)==bytes,"summary cancellation leaves scenario and library intact");
+
+        ClickTag(plan,"dps-summary");
+        Find<TextBox>(plan).Single(field=>field.Tag as string=="dps-summary-copy-name").Text="Контрольная сводная копия";
+        string folder=Storage.Folder;
+        string blocked=Path.Combine(folder,"summary-save-blocked");
+        File.WriteAllText(blocked,"file");
+        try{
+            Storage.Folder=blocked;
+            ClickTag(plan,"dps-summary-copy-save");
+            Assert(Find<TextBlock>(plan).Any(text=>text.Text.Contains("Не удалось записать билд")),
+                "write failure leaves the copy confirmation open with a reason");
+        }finally{Storage.Folder=folder;}
+        Assert(plan.b==original&&plan.lib.builds.Count==count&&File.ReadAllText(Storage.FileName)==bytes&&
+            original.scenario.Snapshot(original)==snapshot,"failed write leaves the original and the disk library intact");
+
+        ClickTag(plan,"dps-summary-copy-save");
+        var copy=plan.b;
+        Assert(copy.id!=original.id&&copy.variantRootId==original.id&&copy.name=="Контрольная сводная копия"&&
+            copy.summaryExplicit&&copy.damage==null&&copy.scenario==null&&plan.lib.builds.Count==count+1,
+            "named summary copy is linked and leaves the scenario behind");
+        var reopened=Storage.Open(catalog);
+        var saved=reopened.builds.Single(build=>build.id==copy.id);
+        var retained=reopened.builds.Single(build=>build.id==original.id);
+        Assert(saved.summaryExplicit&&saved.damage==null&&saved.scenario==null&&saved.variantRootId==original.id&&
+            retained.damage!=null&&retained.scenario.Snapshot(retained)==snapshot&&retained.scenario.measurement.sha256==measurement,
+            "both summary copy and complete original survive reopening");
+        Near(DamageCalculator.Evaluate(catalog,retained)[0].Stats["dps"],120,"the original scenario keeps its DPS");
+        Console.WriteLine("OK D36: WPF summary copy, cancellation, write failure and reopen");
+    }
+
+    static void CheckDamageEditorPrecision(Catalog catalog,Planner plan){
+        var fixture=ScenarioTestBuild(catalog);
+        fixture.damage.rate=1.234567;
+        fixture.damage.resistance[2]=1.234567;
+        fixture.damage.modifiers=new[]{new DamageModifier{name="Точная поправка",percent=1.234567}};
+        fixture.scenario.measurement=fixture.scenario.Capture(fixture,2500,20,DamageMeasurement.Synthetic,DamageMeasurement.ModeledHits);
+        var before=DamageCalculator.Evaluate(catalog,fixture)[0];
+        string snapshot=fixture.scenario.Snapshot(fixture);
+        plan.SelectBuild(fixture);plan.EditDamage();plan.UpdateLayout();
+        foreach(string tag in new[]{"dps-rate","dps-res-2","dps-mod-0"})
+            Assert(Find<TextBox>(plan).Single(field=>field.Tag as string==tag).Text=="1.234567","round-trip text for "+tag);
+        Press(plan,"Сохранить профиль DPS");
+        var reopened=Storage.Open(catalog).builds.Single(build=>build.id==fixture.id);
+        var after=DamageCalculator.Evaluate(catalog,reopened)[0];
+        Assert(reopened.damage.rate==1.234567&&reopened.damage.resistance[2]==1.234567&&reopened.damage.modifiers[0].percent==1.234567&&
+            reopened.scenario.Snapshot(reopened)==snapshot&&reopened.scenario.measurement.sha256==fixture.scenario.measurement.sha256&&
+            after.Stats["dps"]==before.Stats["dps"]&&after.Scenario.Deviation==before.Scenario.Deviation&&after.Scenario.Deviation.HasValue,
+            "saving DPS settings without edits preserves exact inputs, calculation and the matching measurement");
+        Console.WriteLine("OK D36: round-trip DPS editor precision and measurement");
+    }
+
+    static void CheckSpikeWeaponRestriction(Catalog catalog,Planner plan){
+        var spike=CardBuild("Морозный шип",DamageSkills.FrostSpike);
+        spike.damage.ss14.frostbite=spike.damage.ss14.hits=0;
+        var card=spike.damage;
+        var crossbow=Gear.From(catalog.items["Woodvine_Light_Crossbow"]);
+        var shield=Gear.From(catalog.bases.First(item=>item.slot==9));
+        foreach(var gear in new[]{crossbow,shield}){
+            spike.gear[4]=gear;
+            foreach(var profile in new[]{null,ScenarioTestProfile(100,1),card}){
+                spike.damage=profile;
+                var report=DamageCalculator.Evaluate(catalog,spike)[0];
+                Assert(report.Error!=null&&report.Error.Contains(gear.name)&&report.Packets.Count==0&&
+                    !report.Stats.ContainsKey("dps"),"known invalid Frost Spike weapon blocks all profile modes");
+            }
+        }
+        foreach(var pool in new[]{"One-Handed_Sword","Dagger","Claw"}){
+            spike.gear[4]=Gear.From(catalog.bases.First(item=>item.slot==4&&item.pool==pool));
+            Assert(DamageCalculator.Evaluate(catalog,spike)[0].Error==null,"eligible weapon "+pool);
+        }
+        spike.gear[4]=null;
+        Near(DamageCalculator.Evaluate(catalog,spike)[0].Stats["dps"],201,"explicit manual base without an equipped weapon");
+        spike.gear[4]=new Gear{name="Неизвестная основа"};
+        Assert(DamageCalculator.Evaluate(catalog,spike)[0].Error==null,"unknown basis is not a known incompatibility");
+
+        var scenario=ScenarioTestBuild(catalog);
+        scenario.gear[4]=crossbow;
+        var mixed=DamageCalculator.Evaluate(catalog,scenario)[0];
+        Near(mixed.Stats["dps"],120,"the compatible scenario source keeps its contribution");
+        Assert(mixed.Error==null&&mixed.Unknown.Any(text=>text.Contains(crossbow.name))&&mixed.Packets.Count==1,
+            "mixed scenario exposes the blocked source");
+        scenario.scenario.sources=scenario.scenario.sources.Skip(1).ToArray();
+        var blocked=DamageCalculator.Evaluate(catalog,scenario)[0];
+        Assert(blocked.Error!=null&&blocked.Error.Contains(crossbow.name)&&!blocked.Stats.ContainsKey("dps"),
+            "a wholly blocked scenario has an error instead of zero DPS");
+
+        spike.damage=null;spike.gear[4]=crossbow;
+        plan.SelectBuild(spike);plan.UpdateLayout();
+        Assert(Find<TextBlock>(plan).Any(text=>text.Text=="Нет оценки")&&
+            Find<TextBlock>(plan).Any(text=>text.Text.Contains(DamageCalculator.SpikeWeaponRequirement)),
+            "overview explains the lost estimate");
+        DialogAction(dialog=>{
+            Assert(Find<TextBlock>(dialog).Any(text=>text.Text.Contains(crossbow.name)&&
+                text.Text.Contains(DamageCalculator.SpikeWeaponRequirement)),"skill editor shows incompatibility");
+            Press(dialog,"Отмена");
+        });
+        plan.EditSkill(0);
+        plan.EditGear(4);plan.UpdateLayout();
+        Assert(Find<TextBlock>(plan).Any(text=>text.Text.Contains(crossbow.name)&&
+            text.Text.Contains(DamageCalculator.SpikeWeaponRequirement)),"weapon picker shows incompatibility");
+        plan.ShowMain();
+        Console.WriteLine("OK D36: Frost Spike weapon requirement, partial and blocked scenario, WPF");
     }
 
     static void CheckDamageScenario(Catalog d,Planner plan,string mode){
@@ -89,6 +210,24 @@ partial class Planner {
         Near(measured.Scenario.MeasuredDps.Value,125,"synthetic measurement DPS");
         Near(measured.Scenario.Deviation.Value,12,"synthetic deviation");
         Assert(measured.Status=="Оценка"&&measured.Scenario.MeasurementIssue==null,"general scope notices do not block a matched snapshot");
+        var passive=Storage.Clone(b);
+        passive.damage.buildBonuses=true;
+        passive.scenario.measurement=passive.scenario.Capture(passive,2500,20,DamageMeasurement.Game,DamageMeasurement.ModeledHits);
+        Near(DamageCalculator.Evaluate(d,passive)[0].Scenario.Deviation.Value,12,"complete passive inputs allow comparison");
+        var gap=new PassiveCoverageIssue{slot=6,support=1,id="7606",reason="Уровень пассивной поддержки не подтверждён."};
+        passive.passiveCoverage=new[]{gap};
+        passive.scenario.measurement=passive.scenario.Capture(passive,2500,20,DamageMeasurement.Game,DamageMeasurement.ModeledHits);
+        var partial=DamageCalculator.Evaluate(d,passive)[0];
+        Near(partial.Stats["dps"],140,"passive gaps preserve the calculated DPS");
+        Near(partial.Scenario.MeasuredDps.Value,125,"passive gaps preserve the measured DPS");
+        Assert(!partial.Scenario.Deviation.HasValue&&partial.Scenario.MeasurementIssue.Contains(gap.Describe())&&
+            partial.Scenario.Sources[0].Damage.Unknown.Contains(gap.Describe())&&
+            !partial.Scenario.Sources[1].Damage.Unknown.Contains(gap.Describe()),"fresh measurement is partial only for a dependent source");
+        Assert(DamageCalculator.EvaluateSource(d,passive,0,null).Unknown.Contains(gap.Describe()),"legacy DPS reports the passive gap");
+        passive.damage.buildBonuses=false;
+        passive.scenario.measurement=passive.scenario.Capture(passive,2500,20,DamageMeasurement.Game,DamageMeasurement.ModeledHits);
+        Near(DamageCalculator.Evaluate(d,passive)[0].Scenario.Deviation.Value,12,"closed manual profiles ignore passive gaps");
+        Console.WriteLine("OK audit: passive DPS coverage, matching measurement and manual profile");
         string snapshot=scenario.measurement.sha256;
         var copy=Storage.Clone(b);copy.id=Guid.NewGuid().ToString("N");copy.name="Копия";copy.notes="Изменены заметки.";
         Assert(copy.Check(d)&&DamageScenario.Hash(copy.scenario.Snapshot(copy))==snapshot&&

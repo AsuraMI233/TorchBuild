@@ -68,7 +68,7 @@ partial class Planner {
             save.IsEnabled=true;
             var damage=DamageCalculator.Evaluate(db,original,copy);
             var problem=DamageComparison.Issue(original,copy,damage[0],damage[1],null);
-            result.Children.Add(Gap(T("DPS · "+string.Join(" → ",damage.Select(row=>row.Error==null?Format(row.Stats.V("dps")):"—")),14,Ink),5));
+            result.Children.Add(Gap(T("DPS · "+string.Join(" → ",damage.Select(row=>row.Dps.HasValue?Format(row.Dps.Value):"—")),14,Ink),5));
             if(problem!=null)result.Children.Add(T(problem,12,Soft));
             foreach(var build in new[]{original,copy}){
                 var reserve=db.mechanics.CalculateReservation(build,db,Rules.Collect(build,db));

@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Reflection;
 using System.Threading;
 
@@ -35,13 +36,17 @@ static class InstallTests {
                 throw new Exception("Не удалось штатно закрыть тестовый процесс.");
         }
     }
+    static Process CandidateProcess(string exe){
+        string name=Path.GetFileNameWithoutExtension(exe);
+        foreach(var process in Process.GetProcessesByName(name)){
+            if(String.Equals(ReadProcessPath(process),exe,StringComparison.OrdinalIgnoreCase)&&process.MainWindowHandle!=IntPtr.Zero&&
+                process.MainWindowTitle.StartsWith(name.Replace('-', ' '),StringComparison.Ordinal))return process;
+            process.Dispose();
+        }
+        return null;
+    }
     static bool CandidateWindow(string exe){
-        return SpinWait.SpinUntil(()=>{
-            foreach(var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)))using(process)
-                if(String.Equals(ReadProcessPath(process),exe,StringComparison.OrdinalIgnoreCase)&&process.MainWindowHandle!=IntPtr.Zero&&
-                    process.MainWindowTitle.StartsWith("TorchBuild 2.22",StringComparison.Ordinal))return true;
-            return false;
-        },7000);
+        return SpinWait.SpinUntil(()=>{using(var process=CandidateProcess(exe))return process!=null;},7000);
     }
     static string NewRoot(){return Path.Combine(Path.GetTempPath(),"TorchBuild-D34-"+Guid.NewGuid().ToString("N"));}
     static void Run(string exe,string args){
@@ -49,8 +54,7 @@ static class InstallTests {
             Check(cmd.WaitForExit(65000)&&cmd.ExitCode==0,"Процесс завершился с ошибкой: "+Path.GetFileName(exe));
     }
 
-    static void InputTests(string zipPath,Version next){
-        var older=new Version(2,21,0);
+    static void InputTests(string zipPath,Version older,Version next){
         Check(ReleasePackage.ParseVersion("2.10.0")>ReleasePackage.ParseVersion("2.9.9"),"numeric versions");
         Check(ReleasePackage.Executable(new Version(2,22,1))=="TorchBuild-2.22.1.exe","patch executable");
         foreach(string value in new[]{"2.22","02.22.0","2.22.0-beta","../2.22.0","2147483648.0.0"})
@@ -86,14 +90,66 @@ static class InstallTests {
         Console.WriteLine("OK version, latest asset, HTTPS redirect hosts, SHA-256, short/oversized transfer, ZIP traversal/duplicate/case");
     }
 
-    static void Seed(WindowsInstall install,string previousPath,Version previous,string launcher){
-        string folder=Path.GetDirectoryName(install.Exe(previous));
-        Directory.CreateDirectory(Path.Combine(folder,"data"));
-        foreach(var file in ReleasePackage.Files(previous))
-            File.Copy(Path.Combine(previousPath,file),Path.Combine(folder,file));
-        string root=Path.GetDirectoryName(install.LauncherPath);
-        File.Copy(launcher,install.LauncherPath);
-        File.WriteAllText(Path.Combine(root,"current.json"),"{\"current\":\""+previous+"\",\"previous\":null}");
+    static void CheckInstalledZip(WindowsInstall install,Version version,string zipPath){
+        string folder=Path.GetDirectoryName(install.Exe(version));
+        using(var input=File.OpenRead(zipPath))
+        using(var zip=new ZipArchive(input,ZipArchiveMode.Read))
+            foreach(var file in ReleasePackage.Files(version))
+                using(var entry=zip.GetEntry(file).Open())
+                using(var installed=File.OpenRead(Path.Combine(folder,file)))
+                    Check(ReleasePackage.Hash(entry)==ReleasePackage.Hash(installed),"installed file matches ZIP: "+file);
+    }
+
+    static void CheckRestartAfterRejectedUpdate(WindowsInstall install,Version current){
+        string exe=install.Exe(current);
+        var target=new Version(current.Major,current.Minor,current.Build+1);
+        string download=Path.Combine(Path.GetTempPath(),"TorchBuild-update-"+Guid.NewGuid().ToString("N")+".zip");
+        try{
+            ReleasePackage package;
+            using(var zip=new FileStream(download,FileMode.CreateNew,FileAccess.ReadWrite)){
+                using(var archive=new ZipArchive(zip,ZipArchiveMode.Create,true))
+                foreach(string file in ReleasePackage.Files(target)){
+                    using(var output=archive.CreateEntry(file).Open()){
+                        if(file==ReleasePackage.Executable(target))using(var input=File.OpenRead(exe))input.CopyTo(output);
+                        else output.WriteByte(0);
+                    }
+                }
+                package=Package(target,zip);
+            }
+            int oldId;
+            using(var old=CandidateProcess(exe)){
+                Check(old!=null,"previous WPF is running");
+                oldId=old.Id;
+                string args="--update "+WindowsInstall.Quote(download)+" "+target+" "+package.Size+" "+package.Digest+" "+
+                    oldId+" "+old.StartTime.ToUniversalTime().Ticks;
+                using(var launcher=WindowsInstall.Start(install.LauncherPath,args)){
+                    launcher.WaitForExit(1500);
+                    Check(old.CloseMainWindow()&&old.WaitForExit(6000),"previous WPF closes normally during update");
+                    Check(launcher.WaitForExit(25000)&&launcher.ExitCode==1,"wrong FileVersion rejects the update");
+                }
+            }
+            Check(install.Current()==current&&install.Previous()==null&&!File.Exists(install.Exe(target))&&
+                !File.Exists(download)&&CandidateWindow(exe),"failed update reopens the unchanged WPF installation");
+            using(var restored=CandidateProcess(exe))
+            using(var unrelated=Process.GetCurrentProcess()){
+                Check(restored.Id!=oldId,"Launcher restarted the previous WPF");
+                string args="--update "+WindowsInstall.Quote(download)+" "+target+" "+package.Size+" "+package.Digest+" "+
+                    unrelated.Id+" "+unrelated.StartTime.ToUniversalTime().Ticks;
+                using(var launcher=WindowsInstall.Start(install.LauncherPath,args))
+                    Check(launcher.WaitForExit(6000)&&launcher.ExitCode==1,"recovery refuses an unrelated running process");
+                args="--update "+WindowsInstall.Quote(download)+" "+target+" "+package.Size+" "+package.Digest+" "+
+                    unrelated.Id+" "+(unrelated.StartTime.ToUniversalTime().Ticks-1);
+                using(var launcher=WindowsInstall.Start(install.LauncherPath,args))
+                    Check(launcher.WaitForExit(6000)&&launcher.ExitCode==1,"failed update with an expired identity reports failure");
+                using(var stillRunning=CandidateProcess(exe))
+                    Check(stillRunning!=null&&stillRunning.Id==restored.Id,"recovery leaves the operating WPF alone");
+                int running=0;
+                foreach(var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)))using(process)
+                    if(String.Equals(ReadProcessPath(process),exe,StringComparison.OrdinalIgnoreCase))running++;
+                Check(running==1,"rollback does not start a duplicate installed WPF");
+            }
+            Console.WriteLine("OK audit: wrong FileVersion waits for previous WPF and restarts it");
+        }finally{if(File.Exists(download))File.Delete(download);}
     }
 
     [STAThread] static void Main(string[] args){
@@ -112,16 +168,20 @@ static class InstallTests {
             using(var stop=EventWaitHandle.OpenExisting(args[1]))stop.WaitOne(12000);
             return;
         }
-        string setup=args[0],zipPath=args[1],previousPath=args[2];
-        var previous=new Version(2,21,0);
-        var next=new Version(2,22,0);
-        InputTests(zipPath,next);
+        string setup=args[0],zipPath=args[1],previousSetup=args[2],previousZip=args[3];
+        var previous=new Version(2,22,0);
+        var next=new Version(2,22,1);
+        InputTests(zipPath,previous,next);
 
         string fresh=NewRoot();
         var clean=new WindowsInstall(fresh);
         Run(setup,"--isolated-test "+WindowsInstall.Quote(fresh));
         Check(clean.Current()==next&&clean.Previous()==null&&File.Exists(clean.LauncherPath)&&CandidateWindow(clean.Exe(next)),
             "standalone Setup, state and real WPF ready");
+        var assemblyVersion=new Version(next.Major,next.Minor,next.Build,0);
+        Check(AssemblyName.GetAssemblyName(clean.Exe(next)).Version==assemblyVersion&&
+            FileVersionInfo.GetVersionInfo(clean.Exe(next)).FileVersion==assemblyVersion.ToString(),"assembly and file versions");
+        CheckInstalledZip(clean,next,zipPath);
         StopCandidate(clean.Exe(next));
         string shortcut=Path.Combine(fresh,"TorchBuild.lnk");
         ShellInstall.WriteShortcut(shortcut,clean.LauncherPath);
@@ -130,19 +190,30 @@ static class InstallTests {
         Environment.SetEnvironmentVariable(WindowsInstall.LibraryOverride,fresh);
         Run(clean.LauncherPath,"");
         Check(CandidateWindow(clean.Exe(next)),"normal Launcher WPF");
+        CheckRestartAfterRejectedUpdate(clean,next);
+        StopCandidate(clean.Exe(next));
+        Run(clean.LauncherPath,"");
+        Check(CandidateWindow(clean.Exe(next)),"normal Launcher WPF after rejected update");
         StopCandidate(clean.Exe(next));
 
         string upgradedRoot=NewRoot();
         Environment.SetEnvironmentVariable(WindowsInstall.LibraryOverride,upgradedRoot);
         var upgrade=new WindowsInstall(upgradedRoot);
-        Seed(upgrade,previousPath,previous,clean.LauncherPath);
         string library=Path.Combine(upgradedRoot,"library");
         Directory.CreateDirectory(library);
         string marker=Path.Combine(library,"keep.txt");
         File.WriteAllText(marker,"isolated data");
-        string legacy=Path.Combine(library,"builds-v5.json");
-        const string savedLibrary="{\"builds\":[],\"current\":0}";
-        File.WriteAllText(legacy,savedLibrary);
+        string libraryPath=Path.Combine(library,"builds-v6.json");
+        const string savedLibrary="{\"builds\":[{\"version\":6,\"id\":\"4d998a8bf72b4ef4b1f73323ba36738a\",\"name\":\"D42 isolation\",\"hero\":0,\"level\":20}],\"current\":0}";
+        File.WriteAllText(libraryPath,savedLibrary);
+        byte[] libraryBytes=File.ReadAllBytes(libraryPath);
+        Run(previousSetup,"--isolated-test "+WindowsInstall.Quote(upgradedRoot));
+        Check(upgrade.Current()==previous&&upgrade.Previous()==null&&CandidateWindow(upgrade.Exe(previous)),
+            "published Setup starts the previous version");
+        CheckInstalledZip(upgrade,previous,previousZip);
+        StopCandidate(upgrade.Exe(previous));
+        string priorLauncherHash;
+        using(var launcher=File.OpenRead(upgrade.LauncherPath))priorLauncherHash=ReleasePackage.Hash(launcher);
         string state=Path.Combine(upgradedRoot,"current.json");
         string original=File.ReadAllText(state);
         using(var hold=upgrade.Lock()){
@@ -169,38 +240,53 @@ static class InstallTests {
             }
             Check(File.ReadAllText(state)==original&&File.Exists(upgrade.Exe(previous))&&!File.Exists(upgrade.Exe(next)),
                 "readiness failure keeps original pointer and version");
+            Check(File.ReadAllBytes(libraryPath).SequenceEqual(libraryBytes),
+                "readiness failure preserves saved builds byte for byte");
 
-            var wrongVersion=new Version(2,22,1);
             using(var bad=new MemoryStream()){
                 using(var archive=new ZipArchive(bad,ZipArchiveMode.Create,true))
                 foreach(string file in ReleasePackage.Files(previous)){
-                    string name=file==ReleasePackage.Executable(previous)?ReleasePackage.Executable(wrongVersion):file;
+                    string name=file==ReleasePackage.Executable(previous)?ReleasePackage.Executable(next):file;
                     using(var output=archive.CreateEntry(name).Open())
-                    using(var input=File.OpenRead(Path.Combine(previousPath,file)))input.CopyTo(output);
+                    using(var input=File.OpenRead(Path.Combine(Path.GetDirectoryName(upgrade.Exe(previous)),file)))input.CopyTo(output);
                 }
-                Reject(()=>Package(wrongVersion,bad).Extract(bad,Path.Combine(fresh,"bad-version")),"exe version");
-                foreach(string file in ReleasePackage.Files(wrongVersion))File.Delete(Path.Combine(fresh,"bad-version",file));
+                Reject(()=>Package(next,bad).Extract(bad,Path.Combine(fresh,"bad-version")),"exe version");
+                foreach(string file in ReleasePackage.Files(next))File.Delete(Path.Combine(fresh,"bad-version",file));
                 Directory.Delete(Path.Combine(fresh,"bad-version","data"));
                 Directory.Delete(Path.Combine(fresh,"bad-version"));
             }
             string download=Path.Combine(Path.GetTempPath(),"TorchBuild-update-"+Guid.NewGuid().ToString("N")+".zip");
             File.Copy(zipPath,download);
-            using(var process=Process.GetCurrentProcess()){
-                WindowsInstall.WaitForExit(process.Id,process.StartTime.ToUniversalTime().Ticks-1,null);
-                Run(upgrade.LauncherPath,"--update "+WindowsInstall.Quote(download)+" "+next+" "+package.Size+" "+package.Digest+" "+
-                    process.Id+" "+(process.StartTime.ToUniversalTime().Ticks-1));
+            Run(upgrade.LauncherPath,"");
+            Check(CandidateWindow(upgrade.Exe(previous)),"published Launcher reopens previous WPF after rollback");
+            using(var old=CandidateProcess(upgrade.Exe(previous))){
+                Check(old!=null,"published WPF is running before update");
+                string argsLine="--update "+WindowsInstall.Quote(download)+" "+next+" "+package.Size+" "+package.Digest+" "+
+                    old.Id+" "+old.StartTime.ToUniversalTime().Ticks;
+                using(var launcher=WindowsInstall.Start(upgrade.LauncherPath,argsLine)){
+                    Check(!launcher.WaitForExit(1200)&&File.ReadAllText(state)==original,
+                        "published Launcher waits before activating the update");
+                    Check(old.CloseMainWindow()&&old.WaitForExit(6000),"published WPF closes normally for update");
+                    Check(launcher.WaitForExit(65000)&&launcher.ExitCode==0,"published Launcher activates patch");
+                }
             }
             Check(upgrade.Current()==next&&upgrade.Previous()==previous&&File.Exists(upgrade.Exe(previous))&&
                 !File.Exists(download)&&File.ReadAllText(marker)=="isolated data"&&CandidateWindow(upgrade.Exe(next)),
-                "2.21 to 2.22 update, previous and library preserved");
-            Check(File.ReadAllText(legacy)==savedLibrary&&Directory.GetFiles(library).Length==2,
-                "candidate did not write or migrate the isolated library");
+                "published 2.22.0 to 2.22.1 update, previous and library preserved");
+            using(var launcher=File.OpenRead(upgrade.LauncherPath))
+                Check(ReleasePackage.Hash(launcher)==priorLauncherHash,"published Launcher stays in place");
+            CheckInstalledZip(upgrade,next,zipPath);
+            Check(File.ReadAllBytes(libraryPath).SequenceEqual(libraryBytes)&&Directory.GetFiles(library).Length==2,
+                "update preserves saved builds byte for byte");
         }
+        StopCandidate(upgrade.Exe(next));
+        Run(upgrade.LauncherPath,"");
+        Check(CandidateWindow(upgrade.Exe(next)),"normal Launcher WPF after successful update");
         StopCandidate(upgrade.Exe(next));
         upgrade.RemoveFiles();
         Check(File.Exists(marker)&&!File.Exists(upgrade.LauncherPath)&&!File.Exists(state),"removal leaves isolated library");
         clean.RemoveFiles();
-        Console.WriteLine("OK isolated Setup and Launcher WPF, lock, rollback, FileVersion, 2.21 to 2.22 and removal");
+        Console.WriteLine("OK isolated Setup and Launcher WPF, lock, rollback, FileVersion, published 2.22.0 to 2.22.1, library bytes and removal");
     }
 }
 }

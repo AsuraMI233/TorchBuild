@@ -30,6 +30,33 @@ partial class Planner {
         old.steamBaseline=null;
         plan.ShowSteamReimport(old,next,plan.Content);plan.UpdateLayout();
         Assert(!SteamButton(plan,"steam-repeat-save").IsEnabled,"legacy reimport starts with an explicit choice");
+        File.WriteAllText(log,Login("8003","83")+Dressed("1","1","7054","20")+"end\n");
+        var switched=SteamLogImport.Scan(catalog,log,false).Snapshots.Single();
+        plan.ShowSteamReimport(old,switched,plan.Content);plan.UpdateLayout();
+        var skills=Find<CheckBox>(plan).Single(x=>x.Tag as string=="steam-repeat-section-1");
+        Assert(skills.IsEnabled,"Frost Spike skill section is complete");skills.IsChecked=true;
+        ClickTag(plan,"steam-repeat-save");
+        var justSaved=plan.b;
+        Assert(justSaved.id!=old.id&&justSaved.level==old.level&&justSaved.damage!=null&&
+            justSaved.damage.ss14.skillId==DamageSkills.FrostSpike&&old.damage==null&&
+            DamageSkills.Id(catalog,old.skills[0])==DamageSkills.FrostBolt,"merged copy has its auto profile immediately");
+        var reopened=Storage.Open(catalog).builds[0];
+        Assert(reopened.id==justSaved.id&&reopened.damage!=null&&reopened.damage.ss14.skillId==DamageSkills.FrostSpike&&
+            reopened.damage.autoCritMultiplier==justSaved.damage.autoCritMultiplier,"automatic profile survives reopening");
+        old.summaryExplicit=true;
+        plan.ShowSteamReimport(old,switched,plan.Content);plan.UpdateLayout();
+        Find<CheckBox>(plan).Single(x=>x.Tag as string=="steam-repeat-section-1").IsChecked=true;
+        ClickTag(plan,"steam-repeat-save");
+        Assert(plan.b.summaryExplicit&&plan.b.damage==null&&Storage.Open(catalog).builds[0].damage==null,
+            "explicit summary is kept during merge and reopening");
+        old.summaryExplicit=false;
+        old.damage=new DamageProfile{weapon=false,rate=4};
+        plan.ShowSteamReimport(old,switched,plan.Content);plan.UpdateLayout();
+        Find<CheckBox>(plan).Single(x=>x.Tag as string=="steam-repeat-section-1").IsChecked=true;
+        ClickTag(plan,"steam-repeat-save");
+        Assert(plan.b.damage.ss14==null&&plan.b.damage.rate==4&&old.damage.rate==4&&
+            Storage.Open(catalog).builds[0].damage.rate==4,"manual profile is kept during merge and reopening");
+        Console.WriteLine("OK audit: Steam merge DPS profile before and after reopening");
         string path=Path.Combine(Storage.Folder,"atomic-export.json");
         Storage.ExportBuild(path,old);Storage.ExportBuild(path,copy);
         Assert(Storage.Import(path,catalog).level==82,"atomic export replaces a round-trip file");
@@ -38,7 +65,58 @@ partial class Planner {
         try{Storage.Import(path,catalog);}catch(InvalidDataException){refused=true;}
         Assert(refused,"oversized separate JSON is rejected by byte count");
         plan.ShowMain();
+        CheckSteamReimportDetails(catalog,plan);
         Console.WriteLine("OK D33.2: protected repeated Steam import with preview and atomic bounded build JSON");
+    }
+
+    static void CheckSteamReimportDetails(Catalog catalog,Planner plan){
+        var snapshot=new SteamLogSnapshot{Hero=0,Level=90};
+        for(int i=0;i<snapshot.Coverage.Length;i++)snapshot.Coverage[i]=SteamCoverage.Supported;
+        snapshot.Skills[0]=new Skill{name="Морозный шип",level=18};
+        snapshot.Skills[0].links[0]=new SupportLink{id="Haunt",level=19};
+        snapshot.Gear[0]=Gear.From(catalog.items["Rock_Lizards_Skull"]);
+        snapshot.Pacts[0]=new PactSelection{id=21220,rank=2,allocated=1};
+        var original=snapshot.CreateBuild(catalog);
+        var trait=original.PathFor(catalog).nodes.Where(node=>node.req>1).OrderBy(node=>node.req).First();
+        original.gear[0].rolls[1].values[0]=85;
+        snapshot.Gear[0].rolls[1].values[0]=100;
+        snapshot.Level=91;
+        snapshot.Skills[0].level=20;snapshot.Skills[0].links[0].level=20;
+        snapshot.Progress.selected.Add(trait.id);
+        snapshot.Trees[0]=new Tree{id=0,ranks=new int[catalog.trees[0].nodes.Length]};
+        snapshot.Trees[0].ranks[Array.FindIndex(catalog.trees[0].nodes,node=>node.x==0&&node.parent<0)]=1;
+        snapshot.Pacts[0].rank=3;snapshot.Pacts[0].allocated=3;
+        plan.SelectBuild(original);plan.UpdateLayout();
+        string bytes=File.ReadAllText(Storage.FileName);
+        plan.ShowSteamReimport(original,snapshot,plan.Content);plan.UpdateLayout();
+        Func<int,string> change=section=>Find<TextBlock>(plan).Single(text=>text.Tag as string=="steam-repeat-change-"+section).Text;
+        Assert(change(0).Contains("90")&&change(0).Contains("91")&&
+            change(1).Contains("ур. 18")&&change(1).Contains("ур. 19")&&change(1).Contains("ур. 20")&&
+            change(1).Contains(catalog.mechanics.Find("Haunt").name)&&
+            change(2).Contains("85")&&change(2).Contains("100")&&change(2).Contains(original.gear[0].name)&&
+            change(3).Contains(trait.name)&&change(4).Contains("1 очков")&&
+            change(5).Contains("C2")&&change(5).Contains("C3")&&change(5).Contains("очки 1")&&change(5).Contains("очки 3"),
+            "all six sections show actual changes, including affixes with the same item name");
+        Assert(Find<TextBlock>(plan).Any(text=>text.Tag as string=="steam-repeat-unchanged-1")&&
+            Find<TextBlock>(plan).Any(text=>text.Tag as string=="steam-repeat-manual-2")&&
+            Find<CheckBox>(plan).Single(x=>x.Tag as string=="steam-repeat-section-2").IsChecked==false,
+            "separate unchanged details and conflicts leave manual changes unchecked");
+        ClickTag(plan,"steam-repeat-back");
+        Assert(File.ReadAllText(Storage.FileName)==bytes,"detailed preview and cancel are read-only");
+        snapshot.Coverage[5]=SteamCoverage.Partial;
+        snapshot.PactSlotIssues[1]="Ранг не подтверждён журналом.";
+        plan.ShowSteamReimport(original,snapshot,plan.Content);plan.UpdateLayout();
+        Assert(Find<TextBlock>(plan).Any(text=>text.Tag as string=="steam-repeat-unknown-5")&&
+            Find<TextBlock>(plan).Any(text=>text.Text.Contains("Ранг не подтверждён журналом"))&&
+            !Find<CheckBox>(plan).Single(x=>x.Tag as string=="steam-repeat-section-5").IsEnabled,
+            "unknown inputs remain separate and the partial section is unavailable for replacement");
+        ClickTag(plan,"steam-repeat-save");
+        var saved=Storage.Open(catalog).builds[0];
+        Assert(saved.id!=original.id&&saved.level==91&&saved.skills[0].links[0].level==20&&
+            saved.gear[0].rolls[1].values[0]==85&&saved.progress.selected.Contains(trait.id)&&saved.trees[0].Points()==1&&
+            saved.pacts[0].rank==2&&original.level==90&&original.skills[0].links[0].level==19&&original.progress.selected.Count==0,
+            "the copy applies complete selected sections and protects the manual gear and partial pets");
+        Console.WriteLine("OK D36: detailed repeat Steam preview for all six sections");
     }
 
     static void CheckVariants(Catalog catalog,Planner plan){

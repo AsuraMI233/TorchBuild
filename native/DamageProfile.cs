@@ -50,16 +50,33 @@ class DamageProfile {
 class DamageSs14 {
     public int skillId;
     public int? projectileBonus, unfired, frostbite, hits, directHits, extraPierces, resonanceTier;
+    public int? shadowHits, shadowBladeHits1, shadowBladeHits2;
+    public bool? shadowSimultaneous;
     public double? hitWeight, directWeight, resonanceChance;
+    public int? iceExtraHits, moonSecondaryHits, beamChannelStacks;
+    public double? iceExtraWeight, beamExplosionsPerSecond, beamExplosionsPerAction, moonSecondaryWeight;
+    public bool? beamExplosionOverlap;
     public DamageRange[] added=Enumerable.Range(0,5).Select(i=>new DamageRange()).ToArray();
 
     public bool Valid(){
         return DamageSkills.Supported(skillId)&&
+            (!iceExtraHits.HasValue||DamageProfile.Between(iceExtraHits.Value,0,1000))&&
+            (!moonSecondaryHits.HasValue||DamageProfile.Between(moonSecondaryHits.Value,0,7))&&
+            (!beamChannelStacks.HasValue||(beamChannelStacks==3||beamChannelStacks==5)&&
+                !beamExplosionsPerSecond.HasValue&&!beamExplosionsPerAction.HasValue)&&
+            !(beamExplosionsPerSecond.HasValue&&beamExplosionsPerAction.HasValue)&&
+            new[]{beamExplosionsPerSecond,beamExplosionsPerAction}
+                .All(value=>!value.HasValue||DamageProfile.Between(value.Value,0,1000))&&
             new[]{projectileBonus,unfired,frostbite,hits,directHits,extraPierces}
                 .All(value=>!value.HasValue||DamageProfile.Between(value.Value,0,1000))&&
-            new[]{hitWeight,directWeight,resonanceChance}.All(value=>!value.HasValue||DamageProfile.Between(value.Value,0,100))&&
+            new[]{hitWeight,directWeight,resonanceChance,iceExtraWeight,moonSecondaryWeight}.All(value=>!value.HasValue||DamageProfile.Between(value.Value,0,100))&&
+            (!shadowHits.HasValue||DamageProfile.Between(shadowHits.Value,0,2))&&
+            new[]{shadowBladeHits1,shadowBladeHits2}
+                .All(value=>!value.HasValue||DamageProfile.Between(value.Value,0,3))&&
             (!resonanceTier.HasValue||DamageProfile.Between(resonanceTier.Value,0,2))&&
             added!=null&&added.Length==5&&added.All(x=>x!=null&&DamageProfile.Between(x.min,0,1e12)&&DamageProfile.Between(x.max,x.min,1e12));
     }
+
+    internal int BladeLimit{get{return frostbite>=60?3:2;}}
 }
 }

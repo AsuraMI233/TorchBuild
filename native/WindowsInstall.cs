@@ -178,12 +178,30 @@ internal sealed class WindowsInstall {
         }
     }
 
-    internal void Launch(){
+    internal void Launch(Version previous=null){
         using(Lock()){
             var current=Current();
+            if(previous!=null&&current!=previous)return;
             if(current==null)throw new IOException("TorchBuild ещё не установлен.");
             CheckPath(versions);CheckPath(Path.GetDirectoryName(Exe(current)));CheckPath(Exe(current));
-            using(Start(Exe(current),"")){}
+            string exe=Exe(current);
+            if(previous!=null&&IsRunning(exe))return;
+            using(Start(exe,"")){}
+        }
+    }
+
+    static bool IsRunning(string exe){
+        var processes=Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe));
+        try{
+            foreach(var process in processes){
+                try{
+                    if(!process.HasExited&&String.Equals(process.MainModule.FileName,exe,StringComparison.OrdinalIgnoreCase))return true;
+                }catch(InvalidOperationException){}
+                catch(System.ComponentModel.Win32Exception){}
+            }
+            return false;
+        }finally{
+            foreach(var process in processes)process.Dispose();
         }
     }
 

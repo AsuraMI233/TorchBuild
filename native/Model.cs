@@ -46,6 +46,7 @@ class Catalog {
             c.items=c.bases.Concat(c.unique).ToDictionary(i=>i.id);
             SteamLogImport.AddUniqueChoices(c);
             c.traits=HeroData.Load();c.mechanics=Mechanics.Load();
+            c.active=c.active.Concat(new[]{new SkillInfo{name=DamageCalculator.TrogMageName,tags="Заклинание, Призыв"}}).ToArray();
             c.pactspirits=PactCatalog.Load();
             var resonance=c.mechanics.Find(DamageSkills.Resonance);
             c.support=c.support.Concat(new[]{new SkillInfo{name=resonance.name,tags="Поддержка"}}).ToArray();
@@ -91,6 +92,7 @@ class Gear {
     public Stats mods=new Stats();
     public List<Choice> picks=new List<Choice>();
     public Choice[] rolls=new Choice[0];
+    public Choice[] compendiumRolls;
     public bool IsSteamReference(){
         return refId==null&&(cachedUnique!=null||name!=null&&name.StartsWith(SteamReferencePrefix,StringComparison.Ordinal));
     }
@@ -123,12 +125,14 @@ class Gear {
         var basis=Basis(d);
         if(basis==null)yield break;
         foreach(var s in basis.lines)yield return s;
+        foreach(var line in PublicGuideImport.CompendiumRollLines(this))yield return line;
         if(x==null)yield break;
         if(x.gold)for(int j=0;j<x.lines.Length;j++)yield return rolls[j].Apply(RollText(x,j));
         foreach(var pick in picks)yield return pick.Apply(Find(d,pick).desc);
     }
     public bool IsValid(Catalog d,int pos){
-        if(!Rules.Text(name,180)||!Rules.Mods(mods)||art<0||art>=16||ilvl<1||ilvl>100)return false;
+        if(!Rules.Text(name,180)||!Rules.Mods(mods)||art<0||art>=16||ilvl<1||ilvl>100||
+            !PublicGuideImport.ValidCompendiumRolls(this,pos))return false;
         var item=Source(d);
         if(cachedUnique!=null&&(item!=null||refId!=null||!cachedUnique.Valid(pos)||
             cachedUnique.baseRolls!=null&&Basis(d)==null))return false;
@@ -182,10 +186,14 @@ class Tree {
 }
 class Build {
     public DamageProfile damage;
+    public ErosionMagusProfile erosionMagus;
+    public RockfallProfile rockfall;
+    public GuideSupport[] compendiumSupports;
     public bool summaryExplicit;
     public DamageScenario scenario;
     public ManaReserveMeasurement manaMeasurement;
     public PassiveCoverageIssue[] passiveCoverage;
+    public PublicGuideCoverage publicGuideCoverage;
     public string[] steamBaseline;
     public SurvivalProfile survival;
     public string rulesSnapshotId,rulesSourceBuildId,rulesAsOf;
@@ -213,7 +221,7 @@ class Build {
     public string[] Hero(Catalog d){return d.heroes[hero];}
     internal void SetGear(int slot,Gear item){
         gear[slot]=item;
-        if(gearCoverage==null||item!=null&&item.IsSteamReference())return;
+        if(gearCoverage==null||item!=null&&(item.IsSteamReference()||item.compendiumRolls!=null))return;
         gearCoverage[slot]=null;
         if(gearCoverage.All(issues=>issues==null))gearCoverage=null;
     }
@@ -228,9 +236,9 @@ class Build {
         if(profile==null||new[]{profile.str,profile.dex,profile.intelligence}.Any(v=>v.HasValue&&(!Rules.Real(v.Value)||v.Value<0)))return false;
         if(progress==null||!progress.Valid(this,d)||damage!=null&&!damage.Valid()||survival!=null&&!survival.Valid())return false;
         if(!Pactspirits.Valid(pacts,d.pactspirits))return false;
-        if(scenario!=null&&!scenario.Valid())return false;
+        if(scenario!=null&&!scenario.Valid()||erosionMagus!=null&&!erosionMagus.Valid()||rockfall!=null&&!rockfall.Valid())return false;
         if(manaMeasurement!=null&&!manaMeasurement.Valid())return false;
-        if(!PassiveCoverage.Valid(passiveCoverage))return false;
+        if(!PassiveCoverage.Valid(passiveCoverage)||publicGuideCoverage!=null&&!publicGuideCoverage.Valid())return false;
         if(variantRootId!=null&&(!Rules.Text(variantRootId,120)||variantRootId==id))return false;
         if(steamBaseline!=null&&(steamBaseline.Length!=SteamReimport.Sections.Length||
             steamBaseline.Any(hash=>hash!=null&&!UniqueCatalog.ValidHash(hash))))return false;
@@ -242,7 +250,7 @@ class Build {
             if(!(i<5?d.active:d.passive).Any(a=>a.name==s.name)||s.level<1||s.level>20||!Rules.Real(s.factor)||s.factor<0||
                !Rules.Mods(s.mods)||s.links==null||s.links.Length!=5||s.links.Any(n=>n!=null&&(d.mechanics.Find(n.id)==null||n.level.HasValue&&(n.level<1||n.level>20))))return false;
         }
-        return TalentPlan.Valid(this,d);
+        return GuideSupports.Valid(this,d)&&TalentPlan.Valid(this,d);
     }
 }
 class Library {
@@ -312,6 +320,7 @@ static class Rules {
         {"fire","Огонь, %"},{"cold","Холод, %"},{"light","Молния, %"},{"decay","Эрозия, %"},
         {"str","Сила"},{"dex","Проворство"},{"int","Интеллект"},{"critRating","Рейтинг крита"},
         {"critInc","Рейтинг крита, %"},{"localCrit","Рейтинг крита оружия, %"},
+        {"projectileCritInc","Рейтинг крита снарядов, %"},{"projectileCritMulti","Крит. урон снарядов, %"},
         {"incPhysical","Физический урон, %"},{"incElemental","Стихийный урон, %"},
         {"incCold","Урон холодом, %"},{"incSpell","Урон от заклинаний, %"},
         {"hpPct","Здоровье, %"},{"manaPct","Мана, %"},{"armorPct","Броня, %"},{"esPct","Энергощит, %"},{"evadePct","Уклонение, %"},
@@ -324,6 +333,7 @@ static class Rules {
         {"к силе","str"},{"к проворству","dex"},{"к интеллекту","int"},{"показателя крита","critRating"},{"к показателю крита","critRating"},
         {"% к сопротивлению огню","fire"},{"% к сопротивлению холоду","cold"},{"% к сопротивлению молнии","light"},{"% к сопротивлению эрозии","decay"},
         {"% к показателю крита","critInc"},{"% к показателю крита для атак предметом","localCrit"},
+        {"% к показателю крита снарядов","projectileCritInc"},{"% к урону от крита снарядов","projectileCritMulti"},
         {"% к физическому урону","incPhysical"},{"% к стихийному урону","incElemental"},{"% к урону холодом","incCold"}};
     public static double V(this Stats s,string k){return s.ContainsKey(k)?s[k]:0;}
     static void Increase(this Stats s,string k,double v){s[k]=s.V(k)+v;}
@@ -351,7 +361,7 @@ static class Rules {
             }else if(tail=="% к физическому урону предмета")s.Increase("localPhys",val);
             else if(tail=="% к броне от предмета")s.Increase("localArmor",val);
             else if(tail=="% к уклонению от предмета")s.Increase("localEvade",val);
-            else if(tail=="% к энергощиту от предмета")s.Increase("localES",val);
+            else if(tail=="% к энергощиту от предмета"||tail=="% к энергощиту предмета")s.Increase("localES",val);
             else if(tail=="скорости атаки"&&!tags.Contains("Заклинание"))s.Increase("weaponRate",val);
             else if(tail=="% к скорости атаки предметом")s.Increase("localSpeed",val);
             else if(tail=="% к скорости атаки и заклинания"||tail=="% к скорости атаки"&&tags.Contains("Атака")||
